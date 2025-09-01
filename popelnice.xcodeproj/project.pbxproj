@@ -33,17 +33,29 @@
 		49A58F4A2DBB8C3F00E02A10 /* Exceptions for "popelnice" folder in "popelnice" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Helpers.swift,
 				Info.plist,
 			);
 			target = 49A58F232DBB8C3C00E02A10 /* popelnice */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
+/* Begin PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+		49A58F5A2DBBA16F00E02A10 /* Exceptions for "popelnice" folder in "Copy Bundle Resources" phase from "popelnice" target */ = {
+			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
+			buildPhase = 49A58F222DBB8C3C00E02A10 /* Resources */;
+			membershipExceptions = (
+				Helpers.swift,
+			);
+		};
+/* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		49A58F262DBB8C3C00E02A10 /* popelnice */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				49A58F4A2DBB8C3F00E02A10 /* Exceptions for "popelnice" folder in "popelnice" target */,
+				49A58F5A2DBBA16F00E02A10 /* Exceptions for "popelnice" folder in "Copy Bundle Resources" phase from "popelnice" target */,
 			);
 			path = popelnice;
 			sourceTree = "<group>";
@@ -51,11 +63,6 @@
 		49A58F3B2DBB8C3F00E02A10 /* popelniceTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = popelniceTests;
-			sourceTree = "<group>";
-		};
-		49A58F452DBB8C3F00E02A10 /* popelniceUITests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = popelniceUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -90,7 +97,6 @@
 			children = (
 				49A58F262DBB8C3C00E02A10 /* popelnice */,
 				49A58F3B2DBB8C3F00E02A10 /* popelniceTests */,
-				49A58F452DBB8C3F00E02A10 /* popelniceUITests */,
 				49A58F252DBB8C3C00E02A10 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -165,9 +171,6 @@
 			);
 			dependencies = (
 				49A58F442DBB8C3F00E02A10 /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
-				49A58F452DBB8C3F00E02A10 /* popelniceUITests */,
 			);
 			name = popelniceUITests;
 			packageProductDependencies = (
@@ -288,6 +291,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = popelnice/popelnice.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"popelnice/Preview Content\"";
@@ -295,6 +299,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = popelnice/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Popelnice;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -307,6 +312,7 @@
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = cz.rakovickymlyn.popelnice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -319,6 +325,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = popelnice/popelnice.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"popelnice/Preview Content\"";
@@ -326,6 +333,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = popelnice/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Popelnice;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -338,6 +346,7 @@
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = cz.rakovickymlyn.popelnice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";

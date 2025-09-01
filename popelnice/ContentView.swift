@@ -1,61 +1,310 @@
-//
-//  ContentView.swift
-//  popelnice
-//
-//  Created by Josef Hajas on 2025-04-25.
-//
-
 import SwiftUI
-import SwiftData
+import Charts
 
 struct ContentView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Query private var items: [Item]
-
+    @EnvironmentObject var viewModel: TrashBinViewModel
+    
     var body: some View {
-        NavigationSplitView {
-            List {
-                ForEach(items) { item in
-                    NavigationLink {
-                        Text("Item at \(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))")
-                    } label: {
-                        Text(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))
+        NavigationView {
+            VStack {
+                if viewModel.isLoading {
+                    ProgressView("Načítání dat...")
+                } else if let errorMessage = viewModel.errorMessage {
+                    ErrorView(message: errorMessage, onRetry: {
+                        viewModel.fetchData()
+                    })
+                } else if viewModel.selectedBin != nil {
+                    DetailChartView(bin: viewModel.selectedBin!)
+                        .navigationTitle("Detail vývoje")
+                        .toolbar {
+                            ToolbarItem(placement: .navigationBarLeading) {
+                                Button(action: {
+                                    viewModel.clearSelection()
+                                }) {
+                                    Image(systemName: "arrow.left")
+                                        .foregroundColor(.blue)
+                                }
+                            }
+                        }
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text("Přehled naplněnosti")
+                                .font(.headline)
+                                .padding(.horizontal)
+                            
+                            if viewModel.trashBins.isEmpty {
+                                Text("Žádné popelnice nenalezeny")
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                                    .padding()
+                            } else {
+                                BarChartView(bins: viewModel.trashBins)
+                                    .frame(height: 300)
+                                    .padding(.horizontal)
+                            }
+                        }
+                        .padding(.vertical)
+                    }
+                    .navigationTitle("Popelnice")
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button(action: {
+                                viewModel.fetchData()
+                            }) {
+                                Image(systemName: "arrow.clockwise")
+                                    .foregroundColor(.blue)
+                            }
+                        }
                     }
                 }
-                .onDelete(perform: deleteItems)
-            }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    EditButton()
-                }
-                ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
-                    }
-                }
-            }
-        } detail: {
-            Text("Select an item")
-        }
-    }
-
-    private func addItem() {
-        withAnimation {
-            let newItem = Item(timestamp: Date())
-            modelContext.insert(newItem)
-        }
-    }
-
-    private func deleteItems(offsets: IndexSet) {
-        withAnimation {
-            for index in offsets {
-                modelContext.delete(items[index])
             }
         }
     }
 }
 
-#Preview {
-    ContentView()
-        .modelContainer(for: Item.self, inMemory: true)
+struct BarChartView: View {
+    let bins: [Feature]
+    @EnvironmentObject var viewModel: TrashBinViewModel
+    
+    var body: some View {
+        VStack {
+            Chart {
+                ForEach(bins, id: \.id) { bin in
+                    BarMark(
+                        x: .value("Typ", bin.properties.komodita),
+                        y: .value("Naplněnost", bin.properties.latestFillLevel)
+                    )
+                    .foregroundStyle(bin.properties.color)
+                    .annotation(position: .top) {
+                        if bin.properties.isCritical {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundColor(.red)
+                                .font(.title3)
+                        }
+                    }
+                }
+            }
+            .chartYScale(domain: 0...100)
+            .chartYAxis {
+                AxisMarks(position: .leading) { value in
+                    AxisGridLine()
+                    AxisTick()
+                    AxisValueLabel {
+                        if let intValue = value.as(Int.self) {
+                            Text("\(intValue)%")
+                        }
+                    }
+                }
+            }
+            .chartXAxis {
+                AxisMarks { value in
+                    AxisValueLabel {
+                        if let category = value.as(String.self) {
+                            Text(category)
+                                .font(.caption)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                        }
+                    }
+                }
+            }
+            .frame(height: 250)
+            .padding(.top)
+            
+            // Legend with clickable items
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Kliknutím na položku níže zobrazíte detail:")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                
+                HStack(spacing: 16) {
+                    ForEach(bins, id: \.id) { bin in
+                        Button(action: {
+                            viewModel.selectBin(bin)
+                        }) {
+                            HStack(spacing: 5) {
+                                Rectangle()
+                                    .fill(bin.properties.color)
+                                    .frame(width: 12, height: 12)
+                                
+                                Text(bin.properties.komodita)
+                                    .font(.caption)
+                                    .foregroundColor(.primary)
+                            }
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                }
+            }
+            .padding(.top, 8)
+        }
+    }
+}
+
+struct DetailChartView: View {
+    let bin: Feature
+    @State private var selectedDataPoint: (date: Date, fillLevel: Int)?
+    
+    // Add these functions to handle date formatting outside the View context
+    private func formatDate(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "dd.MM HH:mm"
+        return formatter.string(from: date)
+    }
+    
+    private func formatDetailDate(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "dd.MM.yyyy HH:mm"
+        return formatter.string(from: date)
+    }
+    
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text(bin.properties.komodita)
+                .font(.headline)
+                .foregroundColor(bin.properties.color)
+            
+            Text("Objem: \(bin.properties.objem) litrů")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+            
+            Divider()
+            
+            Text("Vývoj naplněnosti v čase")
+                .font(.headline)
+                .padding(.top)
+            
+            let timeSeriesData = bin.properties.timeSeriesData
+            
+            Chart {
+                ForEach(timeSeriesData, id: \.date) { dataPoint in
+                    LineMark(
+                        x: .value("Čas", dataPoint.date),
+                        y: .value("Naplněnost", dataPoint.fillLevel)
+                    )
+                    .foregroundStyle(bin.properties.color)
+                    
+                    PointMark(
+                        x: .value("Čas", dataPoint.date),
+                        y: .value("Naplněnost", dataPoint.fillLevel)
+                    )
+                    .foregroundStyle(bin.properties.color)
+                }
+                
+                if let selected = selectedDataPoint {
+                    RuleMark(
+                        x: .value("Selected", selected.date)
+                    )
+                    .foregroundStyle(.gray.opacity(0.3))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 5]))
+                    
+                    PointMark(
+                        x: .value("Selected Time", selected.date),
+                        y: .value("Selected Value", selected.fillLevel)
+                    )
+                    .symbolSize(CGSize(width: 10, height: 10))
+                    .foregroundStyle(.primary)
+                }
+            }
+            .chartYScale(domain: 0...100)
+            .chartYAxis {
+                AxisMarks(position: .leading) { value in
+                    AxisGridLine()
+                    AxisTick()
+                    AxisValueLabel {
+                        if let intValue = value.as(Int.self) {
+                            Text("\(intValue)%")
+                        }
+                    }
+                }
+            }
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 4)) { value in
+                    AxisGridLine()
+                    AxisTick()
+                    AxisValueLabel {
+                        if let date = value.as(Date.self) {
+                            Text(formatDate(date))
+                                .font(.caption)
+                        }
+                    }
+                }
+            }
+            .frame(height: 300)
+            .chartOverlay { proxy in
+                GeometryReader { geometry in
+                    Rectangle()
+                        .fill(Color.clear)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { value in
+                                    let xPosition = value.location.x
+                                    guard let date = proxy.value(atX: xPosition, as: Date.self) else { return }
+                                    
+                                    // Find the closest data point
+                                    if let closestPoint = timeSeriesData.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }) {
+                                        selectedDataPoint = closestPoint
+                                    }
+                                }
+                                .onEnded { _ in
+                                    selectedDataPoint = nil
+                                }
+                        )
+                }
+            }
+            
+            if let selected = selectedDataPoint {
+                HStack {
+                    Text("Datum: \(formatDetailDate(selected.date))")
+                    Spacer()
+                    Text("Naplněnost: \(selected.fillLevel)%")
+                }
+                .padding(.top)
+                .foregroundColor(.secondary)
+                .font(.footnote)
+            }
+            
+            Spacer()
+        }
+        .padding()
+    }
+}
+
+struct ErrorView: View {
+    let message: String
+    let onRetry: () -> Void
+    
+    var body: some View {
+        VStack(spacing: 20) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 50))
+                .foregroundColor(.red)
+            
+            Text("Chyba")
+                .font(.title)
+            
+            Text(message)
+                .multilineTextAlignment(.center)
+                .foregroundColor(.secondary)
+            
+            Button(action: onRetry) {
+                Text("Zkusit znovu")
+                    .fontWeight(.bold)
+                    .foregroundColor(.white)
+                    .padding()
+                    .background(Color.blue)
+                    .cornerRadius(10)
+            }
+        }
+        .padding()
+    }
+}
+
+struct ContentView_Previews: PreviewProvider {
+    static var previews: some View {
+        let viewModel = TrashBinViewModel()
+        ContentView()
+            .environmentObject(viewModel)
+    }
 }
