@@ -33,29 +33,17 @@
 		49A58F4A2DBB8C3F00E02A10 /* Exceptions for "popelnice" folder in "popelnice" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				Helpers.swift,
 				Info.plist,
 			);
 			target = 49A58F232DBB8C3C00E02A10 /* popelnice */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
-/* Begin PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
-		49A58F5A2DBBA16F00E02A10 /* Exceptions for "popelnice" folder in "Copy Bundle Resources" phase from "popelnice" target */ = {
-			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
-			buildPhase = 49A58F222DBB8C3C00E02A10 /* Resources */;
-			membershipExceptions = (
-				Helpers.swift,
-			);
-		};
-/* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
-
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		49A58F262DBB8C3C00E02A10 /* popelnice */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				49A58F4A2DBB8C3F00E02A10 /* Exceptions for "popelnice" folder in "popelnice" target */,
-				49A58F5A2DBBA16F00E02A10 /* Exceptions for "popelnice" folder in "Copy Bundle Resources" phase from "popelnice" target */,
 			);
 			path = popelnice;
 			sourceTree = "<group>";

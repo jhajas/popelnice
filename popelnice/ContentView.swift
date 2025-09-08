@@ -3,11 +3,42 @@ import Charts
 
 struct ContentView: View {
     @EnvironmentObject var viewModel: TrashBinViewModel
+    @State private var showingSettings = false
     
     var body: some View {
         NavigationView {
             VStack {
-                if viewModel.isLoading {
+                // Show settings screen for first time users
+                if !viewModel.hasConfiguredLocation() {
+                    VStack(spacing: 20) {
+                        Image(systemName: "location.circle")
+                            .font(.system(size: 60))
+                            .foregroundColor(.blue)
+                        
+                        Text("Vítejte!")
+                            .font(.title)
+                            .fontWeight(.bold)
+                        
+                        Text("Pro začátek je potřeba vybrat lokaci, kde chcete sledovat popelnice.")
+                            .multilineTextAlignment(.center)
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal)
+                        
+                        Button(action: {
+                            showingSettings = true
+                        }) {
+                            Text("Vybrat lokaci")
+                                .fontWeight(.bold)
+                                .foregroundColor(.white)
+                                .padding()
+                                .frame(maxWidth: .infinity)
+                                .background(Color.blue)
+                                .cornerRadius(10)
+                        }
+                        .padding(.horizontal)
+                    }
+                    .navigationTitle("Popelnice")
+                } else if viewModel.isLoading {
                     ProgressView("Načítání dat...")
                 } else if let errorMessage = viewModel.errorMessage {
                     ErrorView(message: errorMessage, onRetry: {
@@ -22,6 +53,14 @@ struct ContentView: View {
                                     viewModel.clearSelection()
                                 }) {
                                     Image(systemName: "arrow.left")
+                                        .foregroundColor(.blue)
+                                }
+                            }
+                            ToolbarItem(placement: .navigationBarTrailing) {
+                                Button(action: {
+                                    showingSettings = true
+                                }) {
+                                    Image(systemName: "gearshape")
                                         .foregroundColor(.blue)
                                 }
                             }
@@ -47,6 +86,14 @@ struct ContentView: View {
                     }
                     .navigationTitle("Popelnice")
                     .toolbar {
+                        ToolbarItem(placement: .navigationBarLeading) {
+                            Button(action: {
+                                showingSettings = true
+                            }) {
+                                Image(systemName: "gearshape")
+                                    .foregroundColor(.blue)
+                            }
+                        }
                         ToolbarItem(placement: .navigationBarTrailing) {
                             Button(action: {
                                 viewModel.fetchData()
@@ -58,6 +105,10 @@ struct ContentView: View {
                     }
                 }
             }
+        }
+        .sheet(isPresented: $showingSettings) {
+            SettingsView()
+                .environmentObject(viewModel)
         }
     }
 }
@@ -113,7 +164,7 @@ struct BarChartView: View {
             
             // Legend with clickable items
             VStack(alignment: .leading, spacing: 10) {
-                Text("Kliknutím na položku níže zobrazíte detail:")
+                Text("Kliknutím na položku zobrazíte detail:")
                     .font(.caption)
                     .foregroundColor(.secondary)
                 

@@ -1,11 +1,11 @@
 import Foundation
 import SwiftUI
+import MapKit
 
 // MARK: - Main response structure
 struct TrashBinResponse: Codable {
     let type: String
     let name: String
-    let crs: CRS
     let features: [Feature]
 }
 
@@ -138,60 +138,3 @@ extension Color {
     }
 }
 
-// ViewModel for handling data fetching and processing
-class TrashBinViewModel: ObservableObject {
-    @Published var trashBins: [Feature] = []
-    @Published var isLoading = false
-    @Published var errorMessage: String?
-    @Published var selectedBin: Feature?
-    
-    private let apiUrl = "https://webgis.mepnet.cz/services/mapserver/common/paod/gservice?typeName=odse-bar-i&service=WFS&request=GetFeature&outputFormat=json&version=1.1.0&srsName=EPSG:5514&cql_filter=DWITHIN(geom%2CPOINT(-743358.450721466%20-1051765.599410029)%2C6%2Cmeters)"
-    
-    init() {
-        fetchData()
-    }
-    
-    func fetchData() {
-        isLoading = true
-        errorMessage = nil
-        
-        guard let url = URL(string: apiUrl) else {
-            self.errorMessage = "Invalid URL"
-            self.isLoading = false
-            return
-        }
-        
-        URLSession.shared.dataTask(with: url) { [weak self] data, response, error in
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.isLoading = false
-                
-                if let error = error {
-                    self.errorMessage = "Network error: \(error.localizedDescription)"
-                    return
-                }
-                
-                guard let data = data else {
-                    self.errorMessage = "No data received"
-                    return
-                }
-                
-                do {
-                    let decoder = JSONDecoder()
-                    let response = try decoder.decode(TrashBinResponse.self, from: data)
-                    self.trashBins = response.features
-                } catch {
-                    self.errorMessage = "Parsing error: \(error.localizedDescription)"
-                }
-            }
-        }.resume()
-    }
-    
-    func selectBin(_ bin: Feature) {
-        self.selectedBin = bin
-    }
-    
-    func clearSelection() {
-        self.selectedBin = nil
-    }
-}
