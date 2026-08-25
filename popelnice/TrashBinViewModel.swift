@@ -122,6 +122,14 @@ class TrashBinViewModel: ObservableObject {
         reportsByContainerId[bin.id]
     }
     
+    /// Fetches the full crowd-sourced report history for a specific bin, sorted
+    /// chronologically (oldest first) — used for the detail chart of multikomoditní
+    /// bins, since the city API always reports 0% fill level for that commodity.
+    func reportHistory(for bin: Feature) async -> [ContainerReport] {
+        let reports = (try? await reportService.fetchReports(for: [bin.id])) ?? []
+        return reports.sorted { $0.reportedAt < $1.reportedAt }
+    }
+    
     /// Refreshes the latest crowd-sourced report for each currently loaded
     /// multikomoditní bin. Runs asynchronously; failures are non-critical and don't
     /// block the primary UI flow.
