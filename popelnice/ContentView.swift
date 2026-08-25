@@ -120,35 +120,110 @@ struct ContentView: View {
     }
 }
 
+/// A single bar in the fill-level overview chart, representing all bins sharing the
+/// same "komodita" (commodity/waste type) at the current location.
+struct AggregatedFillLevel: Identifiable {
+    let id: String
+    let komodita: String
+    let color: Color
+    let fillLevel: Int
+    let isCritical: Bool
+    /// One of the underlying bins, used when the user taps this bar/legend item to
+    /// open `DetailChartView`.
+    let representativeBin: Feature
+}
+
+/// Pure aggregation logic for the overview bar chart, kept free of SwiftUI/CloudKit
+/// dependencies so it can be unit tested directly.
+enum BarChartAggregator {
+    /// Groups bins by commodity and reduces each group down to a single bar showing
+    /// the **minimum** fill level among fresh readings (rather than summing/stacking
+    /// multiple containers of the same commodity, which is what Swift Charts does by
+    /// default for `BarMark`s sharing an x value). Groups with no fresh reading at all
+    /// are omitted entirely.
+    ///
+    /// - Parameters:
+    ///   - bins: All bins to aggregate.
+    ///   - fillLevel: Returns the fill level to use for a given bin, or `nil` if
+    ///     there's no fresh value to show for it (see `isFresh(readingDate:lastCollectionDate:)`).
+    static func aggregate(bins: [Feature], fillLevel: (Feature) -> Int?) -> [AggregatedFillLevel] {
+        Dictionary(grouping: bins, by: { $0.properties.komodita })
+            .compactMap { komodita, groupBins -> AggregatedFillLevel? in
+                let levels = groupBins.compactMap { bin in fillLevel(bin).map { (bin, $0) } }
+                guard let minEntry = levels.min(by: { $0.1 < $1.1 }) else { return nil }
+                return AggregatedFillLevel(
+                    id: komodita,
+                    komodita: komodita,
+                    color: minEntry.0.properties.color,
+                    fillLevel: minEntry.1,
+                    isCritical: minEntry.1 > 75,
+                    representativeBin: minEntry.0
+                )
+            }
+            .sorted { $0.komodita < $1.komodita }
+    }
+    
+    /// Whether a fill-level reading should be considered fresh enough to display.
+    /// A reading is fresh if it was taken *after* the bin's last actual
+    /// collection/emptying ("poslední svoz") — otherwise it predates the collection
+    /// and would misleadingly show an old (pre-emptying) value.
+    ///
+    /// - Parameters:
+    ///   - readingDate: When the latest fill-level reading/report was taken; `nil` if
+    ///     there's no reading at all.
+    ///   - lastCollectionDate: When the bin was last actually collected, if known.
+    static func isFresh(readingDate: Date?, lastCollectionDate: Date?) -> Bool {
+        guard let readingDate else { return false }
+        guard let lastCollectionDate else {
+            // No known collection date to compare against — show the reading as-is.
+            return true
+        }
+        return readingDate >= lastCollectionDate
+    }
+}
+
 struct BarChartView: View {
     let bins: [Feature]
     @EnvironmentObject var viewModel: TrashBinViewModel
     
     /// The fill level to display for a bin: the city API's value normally, or the
     /// latest crowd-sourced report for "Multikomoditní sběr" (yellow) bins, whose API
-    /// fill level is always 0%.
-    private func fillLevel(for bin: Feature) -> Int {
+    /// fill level is always 0%. Returns `nil` if there's no fresh value to show.
+    private func fillLevel(for bin: Feature) -> Int? {
+        let lastCollectionDate = viewModel.scheduleInfo(for: bin)?.properties.lastCollectionDate
+        guard BarChartAggregator.isFresh(readingDate: latestReadingDate(for: bin), lastCollectionDate: lastCollectionDate) else {
+            return nil
+        }
         if bin.properties.isMultikomoditniSber {
-            return viewModel.latestReport(for: bin)?.fillLevel ?? 0
+            return viewModel.latestReport(for: bin)?.fillLevel
         }
         return bin.properties.latestFillLevel
     }
     
-    private func isCritical(for bin: Feature) -> Bool {
-        fillLevel(for: bin) > 75
+    /// The date of the most recent fill-level reading for a bin (API sensor reading,
+    /// or crowd-sourced report for multikomoditní bins).
+    private func latestReadingDate(for bin: Feature) -> Date? {
+        if bin.properties.isMultikomoditniSber {
+            return viewModel.latestReport(for: bin)?.reportedAt
+        }
+        return bin.properties.timeSeriesData.last?.date
+    }
+    
+    private var aggregatedBins: [AggregatedFillLevel] {
+        BarChartAggregator.aggregate(bins: bins, fillLevel: fillLevel)
     }
     
     var body: some View {
         VStack {
             Chart {
-                ForEach(bins, id: \.id) { bin in
+                ForEach(aggregatedBins) { item in
                     BarMark(
-                        x: .value("Type", bin.properties.komodita),
-                        y: .value("Fill Level", fillLevel(for: bin))
+                        x: .value("Type", item.komodita),
+                        y: .value("Fill Level", item.fillLevel)
                     )
-                    .foregroundStyle(bin.properties.color)
+                    .foregroundStyle(item.color)
                     .annotation(position: .top) {
-                        if isCritical(for: bin) {
+                        if item.isCritical {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundColor(.red)
                                 .font(.title3)
@@ -190,16 +265,16 @@ struct BarChartView: View {
                     .foregroundColor(.secondary)
                 
                 HStack(spacing: 16) {
-                    ForEach(bins, id: \.id) { bin in
+                    ForEach(aggregatedBins) { item in
                         Button(action: {
-                            viewModel.selectBin(bin)
+                            viewModel.selectBin(item.representativeBin)
                         }) {
                             HStack(spacing: 5) {
                                 Rectangle()
-                                    .fill(bin.properties.color)
+                                    .fill(item.color)
                                     .frame(width: 12, height: 12)
                                 
-                                Text(bin.properties.komodita)
+                                Text(item.komodita)
                                     .font(.caption)
                                     .foregroundColor(.primary)
                             }
