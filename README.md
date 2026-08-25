@@ -144,5 +144,4 @@ coding conventions and architectural guidelines followed in this codebase
 
 ## 📄 License
 
-No license has been specified yet. All rights reserved by the author unless
-stated otherwise.
+This project is licensed under the [Apache License 2.0](LICENSE).
