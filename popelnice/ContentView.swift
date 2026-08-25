@@ -81,6 +81,12 @@ struct ContentView: View {
                                     .frame(height: 300)
                                     .padding(.horizontal)
                             }
+                            
+                            MultikomoditniSectionView(
+                                bins: viewModel.trashBins.filter { $0.properties.isMultikomoditniSber }
+                            )
+                            
+                            GenericBinsSectionView()
                         }
                         .padding(.vertical)
                     }
@@ -118,10 +124,17 @@ struct BarChartView: View {
     let bins: [Feature]
     @EnvironmentObject var viewModel: TrashBinViewModel
     
+    /// Bins tracked with real fill-level data from the city API. Excludes
+    /// "Multikomoditní sběr" (yellow) bins, whose API fill level is always 0% — those
+    /// are shown separately via crowd-sourced reports (see `MultikomoditniSectionView`).
+    private var apiTrackedBins: [Feature] {
+        bins.filter { !$0.properties.isMultikomoditniSber }
+    }
+    
     var body: some View {
         VStack {
             Chart {
-                ForEach(bins, id: \.id) { bin in
+                ForEach(apiTrackedBins, id: \.id) { bin in
                     BarMark(
                         x: .value("Type", bin.properties.komodita),
                         y: .value("Fill Level", bin.properties.latestFillLevel)
@@ -170,7 +183,7 @@ struct BarChartView: View {
                     .foregroundColor(.secondary)
                 
                 HStack(spacing: 16) {
-                    ForEach(bins, id: \.id) { bin in
+                    ForEach(apiTrackedBins, id: \.id) { bin in
                         Button(action: {
                             viewModel.selectBin(bin)
                         }) {
@@ -425,6 +438,234 @@ struct DetailChartView: View {
             .cornerRadius(12)
             .padding(.top, 8)
         }
+    }
+}
+
+// MARK: - Multikomoditní sběr (crowd-sourced fill levels)
+
+/// Shows nearby "Multikomoditní sběr" (yellow) bins with the latest crowd-sourced fill
+/// level reported by other users (the city API always reports 0% for this commodity,
+/// so that value is never shown).
+struct MultikomoditniSectionView: View {
+    let bins: [Feature]
+    @EnvironmentObject var viewModel: TrashBinViewModel
+    @State private var reportingBin: Feature?
+    
+    private static let relativeFormatter: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: "cs_CZ")
+        return formatter
+    }()
+    
+    var body: some View {
+        if !bins.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Multicommodity Collection (Yellow Containers)")
+                    .font(.headline)
+                Text("The city doesn't report real fill levels for these containers. Help others by reporting what you see!")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                
+                ForEach(bins, id: \.id) { bin in
+                    Button {
+                        reportingBin = bin
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(bin.properties.inventarniCislo)
+                                    .font(.subheadline)
+                                if let report = viewModel.latestReport(for: bin) {
+                                    HStack(spacing: 4) {
+                                        Text("Reported:")
+                                        Text("\(report.fillLevel)%")
+                                        Text("·")
+                                        Text(Self.relativeFormatter.localizedString(for: report.reportedAt, relativeTo: Date()))
+                                    }
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                } else {
+                                    Text("No reports yet")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                            Spacer()
+                            Image(systemName: "square.and.pencil")
+                                .foregroundColor(.blue)
+                        }
+                        .padding()
+                        .background(Color(.secondarySystemBackground))
+                        .cornerRadius(10)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal)
+            .sheet(item: $reportingBin) { bin in
+                ReportFillLevelSheet(title: String(localized: "Report Fill Level")) { fillLevel in
+                    await viewModel.submitReport(fillLevel: fillLevel, for: bin)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Community-reported generic bins
+
+/// Lists user-added generic (non-API) bins, identified by "číslo popisné" (building
+/// registration number), with a button to add a new one. Reports are shared between
+/// all users via CloudKit.
+struct GenericBinsSectionView: View {
+    @EnvironmentObject var viewModel: TrashBinViewModel
+    @State private var showingAddSheet = false
+    
+    private static let relativeFormatter: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: "cs_CZ")
+        return formatter
+    }()
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Community-Reported Bins")
+                    .font(.headline)
+                Spacer()
+                Button {
+                    showingAddSheet = true
+                } label: {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.title3)
+                }
+            }
+            
+            if viewModel.genericBins.isEmpty {
+                Text("No bins added yet. Add one by its building registration number.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            } else {
+                ForEach(viewModel.genericBins, id: \.containerIdentifier) { report in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 4) {
+                            Text("House number:")
+                            Text(report.cisloPopisne ?? "")
+                        }
+                        .font(.subheadline)
+                        HStack(spacing: 4) {
+                            Text("Fill level:")
+                            Text("\(report.fillLevel)%")
+                            Text("·")
+                            Text(Self.relativeFormatter.localizedString(for: report.reportedAt, relativeTo: Date()))
+                        }
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .background(Color(.secondarySystemBackground))
+                    .cornerRadius(10)
+                }
+            }
+        }
+        .padding(.horizontal)
+        .sheet(isPresented: $showingAddSheet) {
+            AddGenericBinSheet { cisloPopisne, fillLevel in
+                await viewModel.addGenericBin(cisloPopisne: cisloPopisne, fillLevel: fillLevel)
+            }
+        }
+    }
+}
+
+// MARK: - Report sheets
+
+/// Reusable sheet for reporting a fill level (0...100%) for a "Multikomoditní sběr" bin.
+struct ReportFillLevelSheet: View {
+    let title: String
+    let onSubmit: (Int) async -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var fillLevel: Double = 50
+    @State private var isSubmitting = false
+    
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 20) {
+                Text("\(Int(fillLevel))%")
+                    .font(.system(size: 48, weight: .bold))
+                Slider(value: $fillLevel, in: 0...100, step: 5)
+                    .padding(.horizontal)
+                Spacer()
+            }
+            .padding()
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        isSubmitting = true
+                        Task {
+                            await onSubmit(Int(fillLevel))
+                            isSubmitting = false
+                            dismiss()
+                        }
+                    }
+                    .disabled(isSubmitting)
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+}
+
+/// Sheet for adding a new generic (non-API) bin identified by its "číslo popisné", with
+/// an initial fill-level report.
+struct AddGenericBinSheet: View {
+    let onSubmit: (String, Int) async -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var cisloPopisne = ""
+    @State private var fillLevel: Double = 50
+    @State private var isSubmitting = false
+    
+    private var canSave: Bool {
+        !cisloPopisne.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+    
+    var body: some View {
+        NavigationView {
+            Form {
+                Section("Building registration number") {
+                    TextField("e.g. 1234/5", text: $cisloPopisne)
+                        .keyboardType(.numbersAndPunctuation)
+                }
+                Section("Fill level") {
+                    VStack {
+                        Text("\(Int(fillLevel))%")
+                            .font(.title2.bold())
+                            .frame(maxWidth: .infinity, alignment: .center)
+                        Slider(value: $fillLevel, in: 0...100, step: 5)
+                    }
+                }
+            }
+            .navigationTitle("Add Bin")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        isSubmitting = true
+                        Task {
+                            await onSubmit(cisloPopisne.trimmingCharacters(in: .whitespaces), Int(fillLevel))
+                            isSubmitting = false
+                            dismiss()
+                        }
+                    }
+                    .disabled(!canSave || isSubmitting)
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
     }
 }
 

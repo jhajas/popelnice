@@ -62,6 +62,18 @@ struct TrashBinProperties: Codable {
         Color(hex: barva)
     }
     
+    /// Whether this bin represents "Multikomoditní sběr" (combined recyclables,
+    /// shown as yellow containers). The city API always reports a fill level of 0%
+    /// for this commodity, so `latestFillLevel`/`naplnenost*`/`timeSeriesData` should
+    /// not be shown to users for these bins — use crowd-sourced `ContainerReport`s
+    /// (see `ContainerReport.swift`) instead.
+    var isMultikomoditniSber: Bool {
+        komodita
+            .folding(options: .diacriticInsensitive, locale: Locale(identifier: "cs_CZ"))
+            .lowercased()
+            .contains("multikomodit")
+    }
+    
     // Get time series data for charts
     var timeSeriesData: [(date: Date, fillLevel: Int)] {
         let formatter = DateFormatter()
