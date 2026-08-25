@@ -1,11 +1,12 @@
 import Foundation
 import SwiftUI
+import MapKit
+
 
 // MARK: - Main response structure
 struct TrashBinResponse: Codable {
     let type: String
     let name: String
-    let crs: CRS
     let features: [Feature]
 }
 
@@ -138,60 +139,93 @@ extension Color {
     }
 }
 
-// ViewModel for handling data fetching and processing
-class TrashBinViewModel: ObservableObject {
-    @Published var trashBins: [Feature] = []
-    @Published var isLoading = false
-    @Published var errorMessage: String?
-    @Published var selectedBin: Feature?
-    
-    private let apiUrl = "https://webgis.mepnet.cz/services/mapserver/common/paod/gservice?typeName=odse-bar-i&service=WFS&request=GetFeature&outputFormat=json&version=1.1.0&srsName=EPSG:5514&cql_filter=DWITHIN(geom%2CPOINT(-743358.450721466%20-1051765.599410029)%2C6%2Cmeters)"
-    
-    init() {
-        fetchData()
+// MARK: - Waste collection schedule (odse-i layer)
+/// Response returned by the "odse-i" WFS layer, which contains the
+/// collection schedule (past/next pickup dates) for each container at a location.
+struct WasteCollectionResponse: Codable {
+    let type: String
+    let name: String
+    let features: [WasteCollectionFeature]
+}
+
+struct WasteCollectionFeature: Codable, Identifiable {
+    let type: String
+    let properties: WasteCollectionProperties
+    let geometry: Geometry
+    let id: String
+}
+
+struct WasteCollectionProperties: Codable {
+    let ogcFid: Int
+    let ulice: String
+    let stanovisteNazev: String
+    let komodita: String
+    let mestskaCast: Int
+    let objem: Int
+    let pocet: Int
+    let barva: String
+    let outlineColor: String
+    let cyklus: String
+    let typ: String
+    /// Raw comma-separated list of upcoming collection dates, e.g. "26. 08. 2026, 02. 09. 2026"
+    let budVyvoz: String
+    /// Raw date of the previous collection, e.g. "19. 08. 2026"
+    let minulyVyvoz: String
+
+    enum CodingKeys: String, CodingKey {
+        case ogcFid = "ogc_fid"
+        case ulice
+        case stanovisteNazev = "stanoviste_nazev"
+        case komodita
+        case mestskaCast = "mestska_cast"
+        case objem
+        case pocet
+        case barva
+        case outlineColor = "outlinecolor"
+        case cyklus
+        case typ
+        case budVyvoz = "bud_vyvoz"
+        case minulyVyvoz = "minuly_vyvoz"
     }
-    
-    func fetchData() {
-        isLoading = true
-        errorMessage = nil
-        
-        guard let url = URL(string: apiUrl) else {
-            self.errorMessage = "Invalid URL"
-            self.isLoading = false
-            return
-        }
-        
-        URLSession.shared.dataTask(with: url) { [weak self] data, response, error in
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.isLoading = false
-                
-                if let error = error {
-                    self.errorMessage = "Network error: \(error.localizedDescription)"
-                    return
-                }
-                
-                guard let data = data else {
-                    self.errorMessage = "No data received"
-                    return
-                }
-                
-                do {
-                    let decoder = JSONDecoder()
-                    let response = try decoder.decode(TrashBinResponse.self, from: data)
-                    self.trashBins = response.features
-                } catch {
-                    self.errorMessage = "Parsing error: \(error.localizedDescription)"
-                }
-            }
-        }.resume()
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "dd. MM. yyyy"
+        formatter.locale = Locale(identifier: "cs_CZ")
+        formatter.timeZone = TimeZone(identifier: "Europe/Prague")
+        return formatter
+    }()
+
+    /// All upcoming collection dates parsed from `budVyvoz`, sorted chronologically.
+    var upcomingCollectionDates: [Date] {
+        budVyvoz
+            .split(separator: ",")
+            .compactMap { Self.dateFormatter.date(from: $0.trimmingCharacters(in: .whitespaces)) }
+            .sorted()
     }
-    
-    func selectBin(_ bin: Feature) {
-        self.selectedBin = bin
+
+    /// Date of the previous collection, if available.
+    var lastCollectionDate: Date? {
+        let trimmed = minulyVyvoz.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+        return Self.dateFormatter.date(from: trimmed)
     }
-    
-    func clearSelection() {
-        self.selectedBin = nil
+
+    /// The next scheduled collection date (today or later). Falls back to the
+    /// first known upcoming date if all of them are already in the past.
+    var nextCollectionDate: Date? {
+        let today = Calendar.current.startOfDay(for: Date())
+        let dates = upcomingCollectionDates
+        return dates.first(where: { $0 >= today }) ?? dates.first
+    }
+
+    /// Additional upcoming dates after the next one.
+    var followingCollectionDates: [Date] {
+        Array(upcomingCollectionDates.dropFirst())
+    }
+
+    var color: Color {
+        Color(hex: barva)
     }
 }
+
