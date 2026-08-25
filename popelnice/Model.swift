@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import MapKit
 
+
 // MARK: - Main response structure
 struct TrashBinResponse: Codable {
     let type: String
@@ -135,6 +136,96 @@ extension Color {
             (a, r, g, b) = (255, 0, 0, 0)
         }
         self.init(.sRGB, red: Double(r) / 255, green: Double(g) / 255, blue: Double(b) / 255, opacity: Double(a) / 255)
+    }
+}
+
+// MARK: - Waste collection schedule (odse-i layer)
+/// Response returned by the "odse-i" WFS layer, which contains the
+/// collection schedule (past/next pickup dates) for each container at a location.
+struct WasteCollectionResponse: Codable {
+    let type: String
+    let name: String
+    let features: [WasteCollectionFeature]
+}
+
+struct WasteCollectionFeature: Codable, Identifiable {
+    let type: String
+    let properties: WasteCollectionProperties
+    let geometry: Geometry
+    let id: String
+}
+
+struct WasteCollectionProperties: Codable {
+    let ogcFid: Int
+    let ulice: String
+    let stanovisteNazev: String
+    let komodita: String
+    let mestskaCast: Int
+    let objem: Int
+    let pocet: Int
+    let barva: String
+    let outlineColor: String
+    let cyklus: String
+    let typ: String
+    /// Raw comma-separated list of upcoming collection dates, e.g. "26. 08. 2026, 02. 09. 2026"
+    let budVyvoz: String
+    /// Raw date of the previous collection, e.g. "19. 08. 2026"
+    let minulyVyvoz: String
+
+    enum CodingKeys: String, CodingKey {
+        case ogcFid = "ogc_fid"
+        case ulice
+        case stanovisteNazev = "stanoviste_nazev"
+        case komodita
+        case mestskaCast = "mestska_cast"
+        case objem
+        case pocet
+        case barva
+        case outlineColor = "outlinecolor"
+        case cyklus
+        case typ
+        case budVyvoz = "bud_vyvoz"
+        case minulyVyvoz = "minuly_vyvoz"
+    }
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "dd. MM. yyyy"
+        formatter.locale = Locale(identifier: "cs_CZ")
+        formatter.timeZone = TimeZone(identifier: "Europe/Prague")
+        return formatter
+    }()
+
+    /// All upcoming collection dates parsed from `budVyvoz`, sorted chronologically.
+    var upcomingCollectionDates: [Date] {
+        budVyvoz
+            .split(separator: ",")
+            .compactMap { Self.dateFormatter.date(from: $0.trimmingCharacters(in: .whitespaces)) }
+            .sorted()
+    }
+
+    /// Date of the previous collection, if available.
+    var lastCollectionDate: Date? {
+        let trimmed = minulyVyvoz.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+        return Self.dateFormatter.date(from: trimmed)
+    }
+
+    /// The next scheduled collection date (today or later). Falls back to the
+    /// first known upcoming date if all of them are already in the past.
+    var nextCollectionDate: Date? {
+        let today = Calendar.current.startOfDay(for: Date())
+        let dates = upcomingCollectionDates
+        return dates.first(where: { $0 >= today }) ?? dates.first
+    }
+
+    /// Additional upcoming dates after the next one.
+    var followingCollectionDates: [Date] {
+        Array(upcomingCollectionDates.dropFirst())
+    }
+
+    var color: Color {
+        Color(hex: barva)
     }
 }
 

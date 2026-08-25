@@ -264,9 +264,6 @@ struct SettingsView: View {
         
         viewModel.updateCoordinates(coordinate)
         
-        alertMessage = "Lokace byla úspěšně uložena. Nová data budou načtena automaticky."
-        showingAlert = true
-        
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
             dismiss()
         }

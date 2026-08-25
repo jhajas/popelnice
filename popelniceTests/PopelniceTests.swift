@@ -1,5 +1,6 @@
 import XCTest
-@testable import PopelniceApp
+import SwiftUI
+@testable import popelnice
 
 final class PopelniceAppTests: XCTestCase {
     var viewModel: TrashBinViewModel!
@@ -223,32 +224,23 @@ final class PopelniceAppTests: XCTestCase {
         override func startLoading() {
             if let error = MockURLProtocol.mockError {
                 self.client?.urlProtocol(self, didFailWithError: error)
-            } else if let data = MockURLProtocol.mockData {
-                self.client?.urlProtocol(self, didLoad: data)
-                
-                let response = HTTPURLResponse(
-                    url: self.request.url!,
-                    statusCode: 200,
-                    httpVersion: "HTTP/1.1",
-                    headerFields: nil
-                )!
-                
-                self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-                self.client?.urlProtocolDidFinishLoading(self)
-            } else {
-                let data = Data()
-                self.client?.urlProtocol(self, didLoad: data)
-                
-                let response = HTTPURLResponse(
-                    url: self.request.url!,
-                    statusCode: 200,
-                    httpVersion: "HTTP/1.1",
-                    headerFields: nil
-                )!
-                
-                self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-                self.client?.urlProtocolDidFinishLoading(self)
+                return
             }
+            
+            // Per the URLProtocolClient contract, the response must be reported
+            // *before* any data, otherwise the URL Loading System has no context
+            // to associate the data with and silently drops it.
+            let data = MockURLProtocol.mockData ?? Data()
+            let response = HTTPURLResponse(
+                url: self.request.url!,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: nil
+            )!
+            
+            self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            self.client?.urlProtocol(self, didLoad: data)
+            self.client?.urlProtocolDidFinishLoading(self)
         }
         
         override func stopLoading() {}
@@ -306,14 +298,19 @@ final class PopelniceAppTests: XCTestCase {
         """
         
         MockURLProtocol.mockData = mockJson.data(using: .utf8)
+        MockURLProtocol.mockError = nil
         
         // Configure URLSession with mock
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MockURLProtocol.self]
         let mockSession = URLSession(configuration: config)
         
-        // Create view model with mock session
-        let testViewModel = TrashBinViewModel()
+        // Create view model using an API service backed by the mock session, and an
+        // isolated in-memory location store so it never touches UserDefaults.standard.
+        let testViewModel = TrashBinViewModel(
+            apiService: TrashBinAPIService(session: mockSession),
+            locationStorage: LocationStorage(userDefaults: MockUserDefaults())
+        )
         
         // Observer changes in published properties
         let cancellable = testViewModel.$isLoading
@@ -327,8 +324,9 @@ final class PopelniceAppTests: XCTestCase {
                 }
             }
         
-        // Trigger data fetch
-        testViewModel.fetchData()
+        // Note: TrashBinViewModel.init() already triggers an initial fetchData()
+        // call; we rely on that single fetch here rather than calling fetchData()
+        // again, to avoid racing two overlapping request/isLoading cycles.
         
         wait(for: [expectation], timeout: 5.0)
     }
@@ -346,8 +344,12 @@ final class PopelniceAppTests: XCTestCase {
         config.protocolClasses = [MockURLProtocol.self]
         let mockSession = URLSession(configuration: config)
         
-        // Create view model with mock session
-        let testViewModel = TrashBinViewModel()
+        // Create view model using an API service backed by the mock session, and an
+        // isolated in-memory location store so it never touches UserDefaults.standard.
+        let testViewModel = TrashBinViewModel(
+            apiService: TrashBinAPIService(session: mockSession),
+            locationStorage: LocationStorage(userDefaults: MockUserDefaults())
+        )
         
         // Observer changes in published properties
         let cancellable = testViewModel.$isLoading
@@ -360,8 +362,9 @@ final class PopelniceAppTests: XCTestCase {
                 }
             }
         
-        // Trigger data fetch
-        testViewModel.fetchData()
+        // Note: TrashBinViewModel.init() already triggers an initial fetchData()
+        // call; we rely on that single fetch here rather than calling fetchData()
+        // again, to avoid racing two overlapping request/isLoading cycles.
         
         wait(for: [expectation], timeout: 5.0)
     }
