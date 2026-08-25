@@ -315,18 +315,18 @@ enum APIError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidURL:
-            return "Invalid URL configuration"
+            return String(localized: "Invalid URL configuration")
         case .noData:
-            return "No data received from server"
+            return String(localized: "No data received from server")
         case .networkError(let error):
-            return "Network error: \(error.localizedDescription)"
+            return String(localized: "Network error:") + " " + error.localizedDescription
         case .decodingError(let error):
-            return "Failed to parse data: \(error.localizedDescription)"
+            return String(localized: "Failed to parse data:") + " " + error.localizedDescription
         case .serverError(let statusCode, _):
             if statusCode > 0 {
-                return "Server returned an error (\(statusCode))"
+                return String(localized: "Server returned an error") + " (\(statusCode))"
             }
-            return "Server returned an unexpected response"
+            return String(localized: "Server returned an unexpected response")
         }
     }
 }

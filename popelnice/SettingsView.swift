@@ -26,17 +26,17 @@ struct SettingsView: View {
                 Spacer()
             }
             .padding(.vertical)
-            .navigationTitle("Nastavení")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Zavřít") {
+                    Button("Close") {
                         dismiss()
                     }
                 }
             }
         }
-        .alert("Informace", isPresented: $showingAlert) {
+        .alert("Information", isPresented: $showingAlert) {
             Button("OK") { }
         } message: {
             Text(alertMessage)
@@ -59,11 +59,11 @@ struct SettingsView: View {
     
     private var headerSection: some View {
         VStack(spacing: 8) {
-            Text("Vyberte lokaci na mapě")
+            Text("Choose a Location on the Map")
                 .font(.headline)
                 .padding(.horizontal)
             
-            Text("Kliknutím na mapu vyberte novou lokaci pro sledování popelnic")
+            Text("Tap the map to select a new location for tracking trash bins")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
@@ -211,7 +211,7 @@ struct SettingsView: View {
     
     private var buttonSection: some View {
         HStack(spacing: 16) {
-            Button("Zrušit") {
+            Button("Cancel") {
                 dismiss()
             }
             .foregroundColor(.red)
@@ -220,7 +220,7 @@ struct SettingsView: View {
             .background(Color.red.opacity(0.1))
             .cornerRadius(10)
             
-            Button("Uložit") {
+            Button("Save") {
                 saveLocation()
             }
             .disabled(selectedCoordinate == nil)

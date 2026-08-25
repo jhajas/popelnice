@@ -15,11 +15,11 @@ struct ContentView: View {
                             .font(.system(size: 60))
                             .foregroundColor(.blue)
                         
-                        Text("Vítejte!")
+                        Text("Welcome!")
                             .font(.title)
                             .fontWeight(.bold)
                         
-                        Text("Pro začátek je potřeba vybrat lokaci, kde chcete sledovat popelnice.")
+                        Text("To get started, choose a location where you'd like to track trash bins.")
                             .multilineTextAlignment(.center)
                             .foregroundColor(.secondary)
                             .padding(.horizontal)
@@ -27,7 +27,7 @@ struct ContentView: View {
                         Button(action: {
                             showingSettings = true
                         }) {
-                            Text("Vybrat lokaci")
+                            Text("Choose Location")
                                 .fontWeight(.bold)
                                 .foregroundColor(.white)
                                 .padding()
@@ -37,16 +37,16 @@ struct ContentView: View {
                         }
                         .padding(.horizontal)
                     }
-                    .navigationTitle("Popelnice")
+                    .navigationTitle("Trash Bins")
                 } else if viewModel.isLoading {
-                    ProgressView("Načítání dat...")
+                    ProgressView("Loading data...")
                 } else if let errorMessage = viewModel.errorMessage {
                     ErrorView(message: errorMessage, onRetry: {
                         viewModel.fetchData()
                     })
                 } else if viewModel.selectedBin != nil {
                     DetailChartView(bin: viewModel.selectedBin!)
-                        .navigationTitle("Detail vývoje")
+                        .navigationTitle("Trend Details")
                         .toolbar {
                             ToolbarItem(placement: .navigationBarLeading) {
                                 Button(action: {
@@ -68,12 +68,12 @@ struct ContentView: View {
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
-                            Text("Přehled naplněnosti")
+                            Text("Fill Level Overview")
                                 .font(.headline)
                                 .padding(.horizontal)
                             
                             if viewModel.trashBins.isEmpty {
-                                Text("Žádné popelnice nenalezeny")
+                                Text("No trash bins found")
                                     .frame(maxWidth: .infinity, alignment: .center)
                                     .padding()
                             } else {
@@ -84,7 +84,7 @@ struct ContentView: View {
                         }
                         .padding(.vertical)
                     }
-                    .navigationTitle("Popelnice")
+                    .navigationTitle("Trash Bins")
                     .toolbar {
                         ToolbarItem(placement: .navigationBarLeading) {
                             Button(action: {
@@ -122,8 +122,8 @@ struct BarChartView: View {
             Chart {
                 ForEach(bins, id: \.id) { bin in
                     BarMark(
-                        x: .value("Typ", bin.properties.komodita),
-                        y: .value("Naplněnost", bin.properties.latestFillLevel)
+                        x: .value("Type", bin.properties.komodita),
+                        y: .value("Fill Level", bin.properties.latestFillLevel)
                     )
                     .foregroundStyle(bin.properties.color)
                     .annotation(position: .top) {
@@ -164,7 +164,7 @@ struct BarChartView: View {
             
             // Legend with clickable items
             VStack(alignment: .leading, spacing: 10) {
-                Text("Kliknutím na položku zobrazíte detail:")
+                Text("Tap an item to see details:")
                     .font(.caption)
                     .foregroundColor(.secondary)
                 
@@ -228,15 +228,19 @@ struct DetailChartView: View {
                     .font(.headline)
                     .foregroundColor(bin.properties.color)
                 
-                Text("Objem: \(bin.properties.objem) litrů")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                HStack(spacing: 4) {
+                    Text("Volume:")
+                    Text(String(bin.properties.objem))
+                    Text("L")
+                }
+                .font(.subheadline)
+                .foregroundColor(.secondary)
                 
                 collectionScheduleSection
                 
                 Divider()
                 
-                Text("Vývoj naplněnosti v čase")
+                Text("Fill Level Over Time")
                     .font(.headline)
                     .padding(.top)
                 
@@ -245,14 +249,14 @@ struct DetailChartView: View {
                 Chart {
                     ForEach(timeSeriesData, id: \.date) { dataPoint in
                         LineMark(
-                            x: .value("Čas", dataPoint.date),
-                            y: .value("Naplněnost", dataPoint.fillLevel)
+                            x: .value("Time", dataPoint.date),
+                            y: .value("Fill Level", dataPoint.fillLevel)
                         )
                         .foregroundStyle(bin.properties.color)
                         
                         PointMark(
-                            x: .value("Čas", dataPoint.date),
-                            y: .value("Naplněnost", dataPoint.fillLevel)
+                            x: .value("Time", dataPoint.date),
+                            y: .value("Fill Level", dataPoint.fillLevel)
                         )
                         .foregroundStyle(bin.properties.color)
                     }
@@ -322,9 +326,15 @@ struct DetailChartView: View {
                 
                 if let selected = selectedDataPoint {
                     HStack {
-                        Text("Datum: \(formatDetailDate(selected.date))")
+                        HStack(spacing: 4) {
+                            Text("Date:")
+                            Text(formatDetailDate(selected.date))
+                        }
                         Spacer()
-                        Text("Naplněnost: \(selected.fillLevel)%")
+                        HStack(spacing: 4) {
+                            Text("Fill level:")
+                            Text("\(selected.fillLevel)%")
+                        }
                     }
                     .padding(.top)
                     .foregroundColor(.secondary)
@@ -341,42 +351,69 @@ struct DetailChartView: View {
     private var collectionScheduleSection: some View {
         if let schedule = schedule {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Svoz odpadu")
+                Text("Waste Collection")
                     .font(.headline)
                 
                 if let next = schedule.properties.nextCollectionDate {
                     HStack(spacing: 6) {
                         Image(systemName: "calendar.badge.clock")
                             .foregroundColor(.blue)
-                        Text("Příští svoz: \(Self.displayDateFormatter.string(from: next))")
-                            .fontWeight(.semibold)
+                        HStack(spacing: 4) {
+                            Text("Next collection:")
+                            Text(Self.displayDateFormatter.string(from: next))
+                        }
+                        .fontWeight(.semibold)
                     }
                 } else {
-                    Text("Příští svoz není naplánován")
+                    Text("No collection scheduled")
                         .foregroundColor(.secondary)
                 }
                 
                 let following = schedule.properties.followingCollectionDates
                 if !following.isEmpty {
-                    Text("Další termíny: " + following.map { Self.displayDateFormatter.string(from: $0) }.joined(separator: ", "))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    HStack(spacing: 4) {
+                        Text("Upcoming dates:")
+                        Text(following.map { Self.displayDateFormatter.string(from: $0) }.joined(separator: ", "))
+                    }
+                    .font(.caption)
+                    .foregroundColor(.secondary)
                 }
                 
                 if let last = schedule.properties.lastCollectionDate {
-                    Text("Poslední svoz: \(Self.displayDateFormatter.string(from: last))")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    HStack(spacing: 4) {
+                        Text("Last collection:")
+                        Text(Self.displayDateFormatter.string(from: last))
+                    }
+                    .font(.caption)
+                    .foregroundColor(.secondary)
                 }
                 
                 Divider()
                 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Adresa: \(schedule.properties.ulice)")
-                    Text("Stanoviště: \(schedule.properties.stanovisteNazev)")
-                    Text("Cyklus svozu: \(schedule.properties.cyklus)")
-                    Text("Typ nádoby: \(schedule.properties.typ)")
-                    Text("Objem: \(schedule.properties.objem) l, počet nádob: \(schedule.properties.pocet)")
+                    HStack(spacing: 4) {
+                        Text("Address:")
+                        Text(schedule.properties.ulice)
+                    }
+                    HStack(spacing: 4) {
+                        Text("Location:")
+                        Text(schedule.properties.stanovisteNazev)
+                    }
+                    HStack(spacing: 4) {
+                        Text("Collection cycle:")
+                        Text(schedule.properties.cyklus)
+                    }
+                    HStack(spacing: 4) {
+                        Text("Container type:")
+                        Text(schedule.properties.typ)
+                    }
+                    HStack(spacing: 4) {
+                        Text("Volume:")
+                        Text(String(schedule.properties.objem))
+                        Text("L,")
+                        Text("containers:")
+                        Text(String(schedule.properties.pocet))
+                    }
                 }
                 .font(.caption)
                 .foregroundColor(.secondary)
@@ -400,7 +437,7 @@ struct ErrorView: View {
                 .font(.system(size: 50))
                 .foregroundColor(.red)
             
-            Text("Chyba")
+            Text("Error")
                 .font(.title)
             
             Text(message)
@@ -408,7 +445,7 @@ struct ErrorView: View {
                 .foregroundColor(.secondary)
             
             Button(action: onRetry) {
-                Text("Zkusit znovu")
+                Text("Try Again")
                     .fontWeight(.bold)
                     .foregroundColor(.white)
                     .padding()
