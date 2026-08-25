@@ -106,7 +106,8 @@ struct ContentView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingSettings) {
+        .navigationViewStyle(.stack)
+        .fullScreenCover(isPresented: $showingSettings) {
             SettingsView()
                 .environmentObject(viewModel)
         }

@@ -19,13 +19,16 @@ struct SettingsView: View {
     
     var body: some View {
         NavigationView {
-            VStack(spacing: 16) {
-                headerSection
-                mapViewSection
-                buttonSection
-                Spacer()
+            GeometryReader { outerGeometry in
+                VStack(spacing: 16) {
+                    headerSection
+                    mapViewSection(availableHeight: outerGeometry.size.height)
+                    buttonSection
+                    Spacer()
+                }
+                .padding(.vertical)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(.vertical)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -36,6 +39,7 @@ struct SettingsView: View {
                 }
             }
         }
+        .navigationViewStyle(.stack)
         .alert("Information", isPresented: $showingAlert) {
             Button("OK") { }
         } message: {
@@ -71,14 +75,14 @@ struct SettingsView: View {
         }
     }
     
-    private var mapViewSection: some View {
+    private func mapViewSection(availableHeight: CGFloat) -> some View {
         ZStack {
             GeometryReader { geometry in
                 mapContent(geometry: geometry)
             }
             mapControlsOverlay
         }
-        .frame(height: UIScreen.main.bounds.height * 0.55)
+        .frame(height: max(availableHeight * 0.55, 250))
         .padding(.horizontal)
     }
     
