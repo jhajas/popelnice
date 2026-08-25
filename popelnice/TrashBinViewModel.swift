@@ -11,11 +11,18 @@ class TrashBinViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var selectedBin: Feature?
     @Published var collectionSchedules: [WasteCollectionFeature] = []
+    /// Latest crowd-sourced report per multikomoditní bin, keyed by `Feature.id`.
+    @Published var reportsByContainerId: [String: ContainerReport] = [:]
+    /// Latest report for each user-added generic (non-API) bin, sorted by "číslo popisné".
+    @Published var genericBins: [ContainerReport] = []
+    /// Set when submitting/loading a crowd-sourced report fails.
+    @Published var reportError: String?
     
     // MARK: - Private Properties
     private var currentCoordinates: CLLocationCoordinate2D
     private let locationStorage: LocationStorage
     private let apiService: TrashBinAPIService
+    private let reportService: ContainerReportService
     
     // MARK: - Constants
     private enum Constants {
@@ -31,10 +38,17 @@ class TrashBinViewModel: ObservableObject {
     ///   - locationStorage: Persistence dependency; defaults to a real `LocationStorage`
     ///     backed by `UserDefaults.standard`. Inject a custom instance in tests to avoid
     ///     polluting/relying on shared `UserDefaults` state across test runs.
-    init(apiService: TrashBinAPIService? = nil, locationStorage: LocationStorage? = nil) {
+    ///   - reportService: CloudKit-backed dependency for crowd-sourced fill level
+    ///     reports; defaults to a real `ContainerReportService`.
+    init(
+        apiService: TrashBinAPIService? = nil,
+        locationStorage: LocationStorage? = nil,
+        reportService: ContainerReportService? = nil
+    ) {
         self.apiService = apiService ?? TrashBinAPIService()
         let storage = locationStorage ?? LocationStorage()
         self.locationStorage = storage
+        self.reportService = reportService ?? ContainerReportService()
         self.currentCoordinates = storage.loadCoordinates() ??
             CLLocationCoordinate2D(
                 latitude: Constants.defaultLatitude,
@@ -64,6 +78,7 @@ class TrashBinViewModel: ObservableObject {
                 case .success(let response):
                     self.trashBins = response.features
                     self.errorMessage = nil
+                    self.refreshMultikomoditniReports()
                 case .failure(let error):
                     self.errorMessage = error.localizedDescription
                     self.trashBins = []
@@ -74,6 +89,7 @@ class TrashBinViewModel: ObservableObject {
         }
         
         fetchCollectionSchedule()
+        refreshGenericBins()
     }
     
     /// Fetches the waste collection schedule (next/previous pickup dates) for the current location
@@ -98,6 +114,100 @@ class TrashBinViewModel: ObservableObject {
     /// Returns the collection schedule matching the given trash bin, if available.
     func scheduleInfo(for bin: Feature) -> WasteCollectionFeature? {
         collectionSchedules.first { $0.properties.komodita == bin.properties.komodita }
+    }
+    
+    /// Latest crowd-sourced report for the given "Multikomoditní sběr" bin, if any user
+    /// has submitted one.
+    func latestReport(for bin: Feature) -> ContainerReport? {
+        reportsByContainerId[bin.id]
+    }
+    
+    /// Refreshes the latest crowd-sourced report for each currently loaded
+    /// multikomoditní bin. Runs asynchronously; failures are non-critical and don't
+    /// block the primary UI flow.
+    func refreshMultikomoditniReports() {
+        let identifiers = trashBins
+            .filter { $0.properties.isMultikomoditniSber }
+            .map { $0.id }
+        guard !identifiers.isEmpty else {
+            reportsByContainerId = [:]
+            return
+        }
+        
+        Task { [weak self, reportService] in
+            guard let reports = try? await reportService.fetchReports(for: identifiers) else { return }
+            let latest = Self.latestPerContainer(reports)
+                .reduce(into: [String: ContainerReport]()) { result, report in result[report.containerIdentifier] = report }
+            await MainActor.run { [weak self] in
+                self?.reportsByContainerId = latest
+            }
+        }
+    }
+    
+    /// Refreshes the list of user-added generic (non-API) bins. Runs asynchronously;
+    /// failures are non-critical and don't block the primary UI flow.
+    func refreshGenericBins() {
+        Task { [weak self, reportService] in
+            guard let reports = try? await reportService.fetchGenericReports() else { return }
+            let sorted = Self.latestPerContainer(reports)
+                .sorted { ($0.cisloPopisne ?? "") < ($1.cisloPopisne ?? "") }
+            await MainActor.run { [weak self] in
+                self?.genericBins = sorted
+            }
+        }
+    }
+    
+    /// Submits a crowd-sourced fill-level report for a "Multikomoditní sběr" bin,
+    /// shared with all users via CloudKit's public database.
+    @MainActor
+    func submitReport(fillLevel: Int, for bin: Feature) async {
+        let report = ContainerReport(
+            id: nil,
+            containerIdentifier: bin.id,
+            cisloPopisne: nil,
+            fillLevel: fillLevel,
+            reportedAt: Date(),
+            isGeneric: false
+        )
+        do {
+            try await reportService.submit(report)
+            reportsByContainerId[bin.id] = report
+            reportError = nil
+        } catch {
+            reportError = error.localizedDescription
+        }
+    }
+    
+    /// Adds a new fill-level report for a generic, non-API container identified only
+    /// by its "číslo popisné" (building registration number), shared with all users
+    /// via CloudKit's public database.
+    @MainActor
+    func addGenericBin(cisloPopisne: String, fillLevel: Int) async {
+        let identifier = ContainerReport.genericIdentifier(for: cisloPopisne)
+        let report = ContainerReport(
+            id: nil,
+            containerIdentifier: identifier,
+            cisloPopisne: cisloPopisne,
+            fillLevel: fillLevel,
+            reportedAt: Date(),
+            isGeneric: true
+        )
+        do {
+            try await reportService.submit(report)
+            genericBins.removeAll { $0.containerIdentifier == identifier }
+            genericBins.append(report)
+            genericBins.sort { ($0.cisloPopisne ?? "") < ($1.cisloPopisne ?? "") }
+            reportError = nil
+        } catch {
+            reportError = error.localizedDescription
+        }
+    }
+    
+    /// Reduces a list of reports down to only the most recent one per `containerIdentifier`.
+    private static func latestPerContainer(_ reports: [ContainerReport]) -> [ContainerReport] {
+        Dictionary(grouping: reports, by: { $0.containerIdentifier })
+            .values
+            .compactMap { $0.max(by: { $0.reportedAt < $1.reportedAt }) }
     }
     
     /// Selects a trash bin for detailed view
