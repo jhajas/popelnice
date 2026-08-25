@@ -124,24 +124,31 @@ struct BarChartView: View {
     let bins: [Feature]
     @EnvironmentObject var viewModel: TrashBinViewModel
     
-    /// Bins tracked with real fill-level data from the city API. Excludes
-    /// "Multikomoditní sběr" (yellow) bins, whose API fill level is always 0% — those
-    /// are shown separately via crowd-sourced reports (see `MultikomoditniSectionView`).
-    private var apiTrackedBins: [Feature] {
-        bins.filter { !$0.properties.isMultikomoditniSber }
+    /// The fill level to display for a bin: the city API's value normally, or the
+    /// latest crowd-sourced report for "Multikomoditní sběr" (yellow) bins, whose API
+    /// fill level is always 0%.
+    private func fillLevel(for bin: Feature) -> Int {
+        if bin.properties.isMultikomoditniSber {
+            return viewModel.latestReport(for: bin)?.fillLevel ?? 0
+        }
+        return bin.properties.latestFillLevel
+    }
+    
+    private func isCritical(for bin: Feature) -> Bool {
+        fillLevel(for: bin) > 75
     }
     
     var body: some View {
         VStack {
             Chart {
-                ForEach(apiTrackedBins, id: \.id) { bin in
+                ForEach(bins, id: \.id) { bin in
                     BarMark(
                         x: .value("Type", bin.properties.komodita),
-                        y: .value("Fill Level", bin.properties.latestFillLevel)
+                        y: .value("Fill Level", fillLevel(for: bin))
                     )
                     .foregroundStyle(bin.properties.color)
                     .annotation(position: .top) {
-                        if bin.properties.isCritical {
+                        if isCritical(for: bin) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundColor(.red)
                                 .font(.title3)
@@ -183,7 +190,7 @@ struct BarChartView: View {
                     .foregroundColor(.secondary)
                 
                 HStack(spacing: 16) {
-                    ForEach(apiTrackedBins, id: \.id) { bin in
+                    ForEach(bins, id: \.id) { bin in
                         Button(action: {
                             viewModel.selectBin(bin)
                         }) {
@@ -210,10 +217,20 @@ struct DetailChartView: View {
     let bin: Feature
     @EnvironmentObject var viewModel: TrashBinViewModel
     @State private var selectedDataPoint: (date: Date, fillLevel: Int)?
+    @State private var reportHistory: [ContainerReport] = []
+    @State private var isLoadingReportHistory = false
+    @State private var showingReportSheet = false
     
     private static let displayDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "d. M. yyyy"
+        formatter.locale = Locale(identifier: "cs_CZ")
+        return formatter
+    }()
+    
+    private static let reportDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "dd.MM.yyyy HH:mm"
         formatter.locale = Locale(identifier: "cs_CZ")
         return formatter
     }()
@@ -235,6 +252,12 @@ struct DetailChartView: View {
         return formatter.string(from: date)
     }
     
+    private func loadReportHistory() async {
+        isLoadingReportHistory = true
+        reportHistory = await viewModel.reportHistory(for: bin)
+        isLoadingReportHistory = false
+    }
+    
     var body: some View {
         ScrollView {
             VStack(alignment: .leading) {
@@ -254,40 +277,181 @@ struct DetailChartView: View {
                 
                 Divider()
                 
-                Text("Fill Level Over Time")
-                    .font(.headline)
-                    .padding(.top)
+                if bin.properties.isMultikomoditniSber {
+                    multikomoditniReportSection
+                        .task {
+                            await loadReportHistory()
+                        }
+                } else {
+                    apiFillLevelSection
+                }
                 
-                let timeSeriesData = bin.properties.timeSeriesData
+                Spacer()
+            }
+            .padding()
+        }
+    }
+    
+    @ViewBuilder
+    private var apiFillLevelSection: some View {
+        Text("Fill Level Over Time")
+            .font(.headline)
+            .padding(.top)
+        
+        let timeSeriesData = bin.properties.timeSeriesData
+        
+        Chart {
+            ForEach(timeSeriesData, id: \.date) { dataPoint in
+                LineMark(
+                    x: .value("Time", dataPoint.date),
+                    y: .value("Fill Level", dataPoint.fillLevel)
+                )
+                .foregroundStyle(bin.properties.color)
+                
+                PointMark(
+                    x: .value("Time", dataPoint.date),
+                    y: .value("Fill Level", dataPoint.fillLevel)
+                )
+                .foregroundStyle(bin.properties.color)
+            }
+            
+            if let selected = selectedDataPoint {
+                RuleMark(
+                    x: .value("Selected", selected.date)
+                )
+                .foregroundStyle(.gray.opacity(0.3))
+                .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 5]))
+                
+                PointMark(
+                    x: .value("Selected Time", selected.date),
+                    y: .value("Selected Value", selected.fillLevel)
+                )
+                .symbolSize(CGSize(width: 10, height: 10))
+                .foregroundStyle(.primary)
+            }
+        }
+        .chartYScale(domain: 0...100)
+        .chartYAxis {
+            AxisMarks(position: .leading) { value in
+                AxisGridLine()
+                AxisTick()
+                AxisValueLabel {
+                    if let intValue = value.as(Int.self) {
+                        Text("\(intValue)%")
+                    }
+                }
+            }
+        }
+        .chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: 4)) { value in
+                AxisGridLine()
+                AxisTick()
+                AxisValueLabel {
+                    if let date = value.as(Date.self) {
+                        Text(formatDate(date))
+                            .font(.caption)
+                    }
+                }
+            }
+        }
+        .frame(height: 300)
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                Rectangle()
+                    .fill(Color.clear)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                let xPosition = value.location.x
+                                guard let date = proxy.value(atX: xPosition, as: Date.self) else { return }
+                                
+                                // Find the closest data point
+                                if let closestPoint = timeSeriesData.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }) {
+                                    selectedDataPoint = closestPoint
+                                }
+                            }
+                            .onEnded { _ in
+                                selectedDataPoint = nil
+                            }
+                    )
+            }
+        }
+        
+        if let selected = selectedDataPoint {
+            HStack {
+                HStack(spacing: 4) {
+                    Text("Date:")
+                    Text(formatDetailDate(selected.date))
+                }
+                Spacer()
+                HStack(spacing: 4) {
+                    Text("Fill level:")
+                    Text("\(selected.fillLevel)%")
+                }
+            }
+            .padding(.top)
+            .foregroundColor(.secondary)
+            .font(.footnote)
+        }
+    }
+    
+    /// Crowd-sourced fill level history for "Multikomoditní sběr" bins, since the city
+    /// API always reports 0% for this commodity.
+    @ViewBuilder
+    private var multikomoditniReportSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Community-Reported Fill Level")
+                    .font(.headline)
+                Spacer()
+                Button {
+                    showingReportSheet = true
+                } label: {
+                    Label("Report Fill Level", systemImage: "square.and.pencil")
+                        .font(.caption)
+                }
+            }
+            .padding(.top)
+            
+            Text("The city doesn't report real fill levels for these containers. Values shown here were reported by other users.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            
+            if isLoadingReportHistory {
+                ProgressView()
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical)
+            } else if reportHistory.isEmpty {
+                Text("No reports yet")
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical)
+            } else {
+                if let latest = reportHistory.last {
+                    HStack(spacing: 4) {
+                        Text("Reported:")
+                        Text("\(latest.fillLevel)%")
+                        Text("·")
+                        Text(Self.reportDateFormatter.string(from: latest.reportedAt))
+                    }
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                }
                 
                 Chart {
-                    ForEach(timeSeriesData, id: \.date) { dataPoint in
+                    ForEach(reportHistory, id: \.reportedAt) { report in
                         LineMark(
-                            x: .value("Time", dataPoint.date),
-                            y: .value("Fill Level", dataPoint.fillLevel)
+                            x: .value("Time", report.reportedAt),
+                            y: .value("Fill Level", report.fillLevel)
                         )
                         .foregroundStyle(bin.properties.color)
                         
                         PointMark(
-                            x: .value("Time", dataPoint.date),
-                            y: .value("Fill Level", dataPoint.fillLevel)
+                            x: .value("Time", report.reportedAt),
+                            y: .value("Fill Level", report.fillLevel)
                         )
                         .foregroundStyle(bin.properties.color)
-                    }
-                    
-                    if let selected = selectedDataPoint {
-                        RuleMark(
-                            x: .value("Selected", selected.date)
-                        )
-                        .foregroundStyle(.gray.opacity(0.3))
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 5]))
-                        
-                        PointMark(
-                            x: .value("Selected Time", selected.date),
-                            y: .value("Selected Value", selected.fillLevel)
-                        )
-                        .symbolSize(CGSize(width: 10, height: 10))
-                        .foregroundStyle(.primary)
                     }
                 }
                 .chartYScale(domain: 0...100)
@@ -314,50 +478,14 @@ struct DetailChartView: View {
                         }
                     }
                 }
-                .frame(height: 300)
-                .chartOverlay { proxy in
-                    GeometryReader { geometry in
-                        Rectangle()
-                            .fill(Color.clear)
-                            .contentShape(Rectangle())
-                            .gesture(
-                                DragGesture(minimumDistance: 0)
-                                    .onChanged { value in
-                                        let xPosition = value.location.x
-                                        guard let date = proxy.value(atX: xPosition, as: Date.self) else { return }
-                                        
-                                        // Find the closest data point
-                                        if let closestPoint = timeSeriesData.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }) {
-                                            selectedDataPoint = closestPoint
-                                        }
-                                    }
-                                    .onEnded { _ in
-                                        selectedDataPoint = nil
-                                    }
-                            )
-                    }
-                }
-                
-                if let selected = selectedDataPoint {
-                    HStack {
-                        HStack(spacing: 4) {
-                            Text("Date:")
-                            Text(formatDetailDate(selected.date))
-                        }
-                        Spacer()
-                        HStack(spacing: 4) {
-                            Text("Fill level:")
-                            Text("\(selected.fillLevel)%")
-                        }
-                    }
-                    .padding(.top)
-                    .foregroundColor(.secondary)
-                    .font(.footnote)
-                }
-                
-                Spacer()
+                .frame(height: 250)
             }
-            .padding()
+        }
+        .sheet(isPresented: $showingReportSheet) {
+            ReportFillLevelSheet(title: String(localized: "Report Fill Level")) { fillLevel in
+                await viewModel.submitReport(fillLevel: fillLevel, for: bin)
+                await loadReportHistory()
+            }
         }
     }
     
