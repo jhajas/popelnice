@@ -721,6 +721,7 @@ struct MultikomoditniSectionView: View {
 struct GenericBinsSectionView: View {
     @EnvironmentObject var viewModel: TrashBinViewModel
     @State private var showingAddSheet = false
+    @State private var editingBin: ContainerReport?
     
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
@@ -748,25 +749,35 @@ struct GenericBinsSectionView: View {
                     .foregroundColor(.secondary)
             } else {
                 ForEach(viewModel.genericBins, id: \.containerIdentifier) { report in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 4) {
-                            Text("House number:")
-                            Text(report.cisloPopisne ?? "")
+                    Button {
+                        editingBin = report
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 4) {
+                                    Text("House number:")
+                                    Text(report.cisloPopisne ?? "")
+                                }
+                                .font(.subheadline)
+                                HStack(spacing: 4) {
+                                    Text("Fill level:")
+                                    Text("\(report.fillLevel)%")
+                                    Text("·")
+                                    Text(Self.relativeFormatter.localizedString(for: report.reportedAt, relativeTo: Date()))
+                                }
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "square.and.pencil")
+                                .foregroundColor(.blue)
                         }
-                        .font(.subheadline)
-                        HStack(spacing: 4) {
-                            Text("Fill level:")
-                            Text("\(report.fillLevel)%")
-                            Text("·")
-                            Text(Self.relativeFormatter.localizedString(for: report.reportedAt, relativeTo: Date()))
-                        }
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .background(Color(.secondarySystemBackground))
+                        .cornerRadius(10)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
-                    .background(Color(.secondarySystemBackground))
-                    .cornerRadius(10)
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -774,6 +785,14 @@ struct GenericBinsSectionView: View {
         .sheet(isPresented: $showingAddSheet) {
             AddGenericBinSheet { cisloPopisne, fillLevel in
                 await viewModel.addGenericBin(cisloPopisne: cisloPopisne, fillLevel: fillLevel)
+            }
+        }
+        .sheet(item: $editingBin) { report in
+            ReportFillLevelSheet(
+                title: String(localized: "Update Fill Level"),
+                initialFillLevel: report.fillLevel
+            ) { fillLevel in
+                await viewModel.addGenericBin(cisloPopisne: report.cisloPopisne ?? "", fillLevel: fillLevel)
             }
         }
     }
@@ -784,10 +803,18 @@ struct GenericBinsSectionView: View {
 /// Reusable sheet for reporting a fill level (0...100%) for a "Multikomoditní sběr" bin.
 struct ReportFillLevelSheet: View {
     let title: String
+    var initialFillLevel: Int = 50
     let onSubmit: (Int) async -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var fillLevel: Double = 50
+    @State private var fillLevel: Double
     @State private var isSubmitting = false
+    
+    init(title: String, initialFillLevel: Int = 50, onSubmit: @escaping (Int) async -> Void) {
+        self.title = title
+        self.initialFillLevel = initialFillLevel
+        self.onSubmit = onSubmit
+        self._fillLevel = State(initialValue: Double(initialFillLevel))
+    }
     
     var body: some View {
         NavigationView {
