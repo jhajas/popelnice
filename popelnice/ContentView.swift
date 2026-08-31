@@ -558,8 +558,11 @@ struct DetailChartView: View {
         }
         .sheet(isPresented: $showingReportSheet) {
             ReportFillLevelSheet(title: String(localized: "Report Fill Level")) { fillLevel in
-                await viewModel.submitReport(fillLevel: fillLevel, for: bin)
-                await loadReportHistory()
+                let success = await viewModel.submitReport(fillLevel: fillLevel, for: bin)
+                if success {
+                    await loadReportHistory()
+                }
+                return success
             }
         }
     }
@@ -804,12 +807,14 @@ struct GenericBinsSectionView: View {
 struct ReportFillLevelSheet: View {
     let title: String
     var initialFillLevel: Int = 50
-    let onSubmit: (Int) async -> Void
+    let onSubmit: (Int) async -> Bool
+    @EnvironmentObject var viewModel: TrashBinViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var fillLevel: Double
     @State private var isSubmitting = false
+    @State private var submissionError: String?
     
-    init(title: String, initialFillLevel: Int = 50, onSubmit: @escaping (Int) async -> Void) {
+    init(title: String, initialFillLevel: Int = 50, onSubmit: @escaping (Int) async -> Bool) {
         self.title = title
         self.initialFillLevel = initialFillLevel
         self.onSubmit = onSubmit
@@ -835,13 +840,28 @@ struct ReportFillLevelSheet: View {
                     Button("Save") {
                         isSubmitting = true
                         Task {
-                            await onSubmit(Int(fillLevel))
+                            let success = await onSubmit(Int(fillLevel))
                             isSubmitting = false
-                            dismiss()
+                            if success {
+                                dismiss()
+                            } else {
+                                submissionError = viewModel.reportError ?? String(localized: "An unknown error occurred.")
+                            }
                         }
                     }
                     .disabled(isSubmitting)
                 }
+            }
+            .alert(
+                "Failed to Save",
+                isPresented: Binding(
+                    get: { submissionError != nil },
+                    set: { if !$0 { submissionError = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) { submissionError = nil }
+            } message: {
+                Text(submissionError ?? "")
             }
         }
         .navigationViewStyle(.stack)
@@ -851,11 +871,13 @@ struct ReportFillLevelSheet: View {
 /// Sheet for adding a new generic (non-API) bin identified by its "číslo popisné", with
 /// an initial fill-level report.
 struct AddGenericBinSheet: View {
-    let onSubmit: (String, Int) async -> Void
+    let onSubmit: (String, Int) async -> Bool
+    @EnvironmentObject var viewModel: TrashBinViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var cisloPopisne = ""
     @State private var fillLevel: Double = 50
     @State private var isSubmitting = false
+    @State private var submissionError: String?
     
     private var canSave: Bool {
         !cisloPopisne.trimmingCharacters(in: .whitespaces).isEmpty
@@ -886,13 +908,28 @@ struct AddGenericBinSheet: View {
                     Button("Save") {
                         isSubmitting = true
                         Task {
-                            await onSubmit(cisloPopisne.trimmingCharacters(in: .whitespaces), Int(fillLevel))
+                            let success = await onSubmit(cisloPopisne.trimmingCharacters(in: .whitespaces), Int(fillLevel))
                             isSubmitting = false
-                            dismiss()
+                            if success {
+                                dismiss()
+                            } else {
+                                submissionError = viewModel.reportError ?? String(localized: "An unknown error occurred.")
+                            }
                         }
                     }
                     .disabled(!canSave || isSubmitting)
                 }
+            }
+            .alert(
+                "Failed to Save",
+                isPresented: Binding(
+                    get: { submissionError != nil },
+                    set: { if !$0 { submissionError = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) { submissionError = nil }
+            } message: {
+                Text(submissionError ?? "")
             }
         }
         .navigationViewStyle(.stack)

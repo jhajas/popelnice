@@ -167,8 +167,12 @@ class TrashBinViewModel: ObservableObject {
     
     /// Submits a crowd-sourced fill-level report for a "Multikomoditní sběr" bin,
     /// shared with all users via CloudKit's public database.
+    /// - Returns: `true` if the report was saved successfully; `false` if it failed
+    ///   (see `reportError` for the reason), in which case callers should not treat
+    ///   the value as persisted.
     @MainActor
-    func submitReport(fillLevel: Int, for bin: Feature) async {
+    @discardableResult
+    func submitReport(fillLevel: Int, for bin: Feature) async -> Bool {
         let report = ContainerReport(
             id: nil,
             containerIdentifier: bin.id,
@@ -181,16 +185,23 @@ class TrashBinViewModel: ObservableObject {
             try await reportService.submit(report)
             reportsByContainerId[bin.id] = report
             reportError = nil
+            return true
         } catch {
             reportError = error.localizedDescription
+            return false
         }
     }
     
-    /// Adds a new fill-level report for a generic, non-API container identified only
-    /// by its "číslo popisné" (building registration number), shared with all users
-    /// via CloudKit's public database.
+    /// Adds/updates a fill-level report for a generic, non-API container identified
+    /// only by its "číslo popisné" (building registration number), shared with all
+    /// users via CloudKit's public database. Submitting again for the same "číslo
+    /// popisné" replaces the previous report rather than creating a duplicate.
+    /// - Returns: `true` if the report was saved successfully; `false` if it failed
+    ///   (see `reportError` for the reason), in which case callers should not treat
+    ///   the value as persisted.
     @MainActor
-    func addGenericBin(cisloPopisne: String, fillLevel: Int) async {
+    @discardableResult
+    func addGenericBin(cisloPopisne: String, fillLevel: Int) async -> Bool {
         let identifier = ContainerReport.genericIdentifier(for: cisloPopisne)
         let report = ContainerReport(
             id: nil,
@@ -206,10 +217,13 @@ class TrashBinViewModel: ObservableObject {
             genericBins.append(report)
             genericBins.sort { ($0.cisloPopisne ?? "") < ($1.cisloPopisne ?? "") }
             reportError = nil
+            return true
         } catch {
             reportError = error.localizedDescription
+            return false
         }
     }
+
     
     /// Reduces a list of reports down to only the most recent one per `containerIdentifier`.
     private static func latestPerContainer(_ reports: [ContainerReport]) -> [ContainerReport] {
