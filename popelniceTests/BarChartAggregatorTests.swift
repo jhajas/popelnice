@@ -8,52 +8,28 @@ import SwiftUI
 /// bin's last actual collection.
 final class BarChartAggregatorTests: XCTestCase {
 
-    private func makeFeature(
-        id: String,
-        komodita: String,
-        naplnenost7: Int,
-        barva: String = "#0000FF"
-    ) -> Feature {
-        let properties = TrashBinProperties(
-            ogcFid: Int(id) ?? 0,
-            inventarniCislo: id,
-            naplnenost1: 0, naplnenost2: 0, naplnenost3: 0,
-            naplnenost4: 0, naplnenost5: 0, naplnenost6: 0, naplnenost7: naplnenost7,
-            timestampSvozu1: "", timestampSvozu2: "", timestampSvozu3: "",
-            timestampSvozu4: "", timestampSvozu5: "", timestampSvozu6: "", timestampSvozu7: "",
-            komoditaOdpadSeparovanyTid: 1,
-            komodita: komodita,
-            zkratka: "x",
-            barva: barva,
-            barvaOutline: "#FFFFFF",
-            objem: 1100
-        )
-        return Feature(
-            type: "Feature",
-            properties: properties,
-            geometry: Geometry(type: "Point", coordinates: [14.4, 50.0]),
-            id: id
-        )
+    private func makeFeature(id: String, komodita: String, fillLevel: Int) -> Feature {
+        GolemioFixtures.makeFeature(id: id, komodita: komodita, fillLevel: fillLevel)
     }
 
     // MARK: - Minimum aggregation (not sum)
 
     func testAggregateTakesMinimumNotSumForSameCommodity() {
-        let binA = makeFeature(id: "1", komodita: "Papír", naplnenost7: 30)
-        let binB = makeFeature(id: "2", komodita: "Papír", naplnenost7: 80)
+        let binA = makeFeature(id: "1", komodita: "Papír", fillLevel: 30)
+        let binB = makeFeature(id: "2", komodita: "Papír", fillLevel: 80)
 
-        let result = BarChartAggregator.aggregate(bins: [binA, binB]) { $0.properties.naplnenost7 }
+        let result = BarChartAggregator.aggregate(bins: [binA, binB]) { $0.properties.fillLevel }
 
         XCTAssertEqual(result.count, 1)
         XCTAssertEqual(result.first?.fillLevel, 30, "Should show the minimum, not the sum (110) or average")
     }
 
     func testAggregateProducesOneBarPerCommodity() {
-        let paperA = makeFeature(id: "1", komodita: "Papír", naplnenost7: 40)
-        let paperB = makeFeature(id: "2", komodita: "Papír", naplnenost7: 20)
-        let glass = makeFeature(id: "3", komodita: "Sklo", naplnenost7: 60)
+        let paperA = makeFeature(id: "1", komodita: "Papír", fillLevel: 40)
+        let paperB = makeFeature(id: "2", komodita: "Papír", fillLevel: 20)
+        let glass = makeFeature(id: "3", komodita: "Sklo", fillLevel: 60)
 
-        let result = BarChartAggregator.aggregate(bins: [paperA, paperB, glass]) { $0.properties.naplnenost7 }
+        let result = BarChartAggregator.aggregate(bins: [paperA, paperB, glass]) { $0.properties.fillLevel }
 
         XCTAssertEqual(result.count, 2)
         XCTAssertEqual(result.first(where: { $0.komodita == "Papír" })?.fillLevel, 20)
@@ -61,25 +37,25 @@ final class BarChartAggregatorTests: XCTestCase {
     }
 
     func testAggregateMarksAboveSeventyFiveAsCritical() {
-        let bin = makeFeature(id: "1", komodita: "Papír", naplnenost7: 90)
-        let result = BarChartAggregator.aggregate(bins: [bin]) { $0.properties.naplnenost7 }
+        let bin = makeFeature(id: "1", komodita: "Papír", fillLevel: 90)
+        let result = BarChartAggregator.aggregate(bins: [bin]) { $0.properties.fillLevel }
         XCTAssertEqual(result.first?.isCritical, true)
     }
 
     // MARK: - Omitting bins with no fresh value
 
     func testAggregateOmitsBinsWithNoFillLevel() {
-        let bin = makeFeature(id: "1", komodita: "Papír", naplnenost7: 40)
+        let bin = makeFeature(id: "1", komodita: "Papír", fillLevel: 40)
         let result = BarChartAggregator.aggregate(bins: [bin]) { _ in nil }
         XCTAssertTrue(result.isEmpty, "A commodity group with no fresh readings shouldn't produce a bar")
     }
 
     func testAggregateKeepsGroupIfAtLeastOneBinIsFresh() {
-        let staleBin = makeFeature(id: "1", komodita: "Papír", naplnenost7: 40)
-        let freshBin = makeFeature(id: "2", komodita: "Papír", naplnenost7: 55)
+        let staleBin = makeFeature(id: "1", komodita: "Papír", fillLevel: 40)
+        let freshBin = makeFeature(id: "2", komodita: "Papír", fillLevel: 55)
 
         let result = BarChartAggregator.aggregate(bins: [staleBin, freshBin]) { bin in
-            bin.id == "2" ? bin.properties.naplnenost7 : nil
+            bin.id == "2" ? bin.properties.fillLevel : nil
         }
 
         XCTAssertEqual(result.count, 1)

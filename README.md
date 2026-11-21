@@ -107,10 +107,40 @@ Both are queried with `outputFormat=json`, `version=1.1.0`, and
    ```bash
    open popelnice.xcodeproj
    ```
-3. Select the `popelnice` scheme and run on an iOS 18.2+ simulator or device.
+3. Create `Secrets.xcconfig` with your Golemio API key (see
+   [API key setup & security](#-api-key-setup--security) below).
+4. Select the `popelnice` scheme and run on an iOS 18.2+ simulator or device.
 
-No API keys, secrets, or additional configuration are required — the app talks
-directly to the public `webgis.mepnet.cz` endpoints.
+## 🔑 API key setup & security
+
+Container data comes from the Golemio open data API
+(`GET https://api.golemio.cz/v2/sortedwastestations`), which requires a free API key
+sent in the `X-Access-Token` header.
+
+1. Get a key at <https://api.golemio.cz/api-keys>.
+2. Create the git-ignored `Secrets.xcconfig` from the template and put the key in it:
+   ```bash
+   cp Secrets.example.xcconfig Secrets.xcconfig
+   # edit Secrets.xcconfig: GOLEMIO_API_KEY = <your key>
+   ```
+   `Config.xcconfig` (committed) includes it via `#include? "Secrets.xcconfig"`; the
+   value reaches the app through the `GolemioAPIKey` Info.plist entry. Without the
+   file the project still builds, but the app shows a "missing API key" error.
+3. **Never commit `Secrets.xcconfig`** (it is listed in `.gitignore`) and never paste
+   the key into source files, tests, issues or logs. Tests use a dummy key and a mocked
+   `URLSession`, so they don't need the real one.
+
+**Limits of this setup:** the key is embedded in the shipped app's `Info.plist`, so
+anyone with the `.ipa` can extract it — keeping it out of git only stops it from
+leaking through the repository. Obfuscation would just slow that down. The only way to
+truly hide the key is a small backend proxy that holds the key and forwards requests to
+Golemio. If a key leaks, revoke it at <https://api.golemio.cz/api-keys> and issue a new
+one.
+
+Other hardening in the app: the key is only ever sent over HTTPS to `api.golemio.cz`
+(redirects to other hosts are refused), API responses are not cached on disk, and
+crowd-sourced reports from the CloudKit public database are validated both when
+submitted and when read, since any iCloud user can write records there.
 
 ## 🧪 Testing
 

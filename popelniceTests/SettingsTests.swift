@@ -18,7 +18,8 @@ final class SettingsViewTests: XCTestCase {
         // real UserDefaults.standard (which would leak state across test runs).
         viewModel = TrashBinViewModel(
             apiService: mockAPIService,
-            locationStorage: LocationStorage(userDefaults: MockUserDefaults())
+            locationStorage: LocationStorage(userDefaults: MockUserDefaults()),
+            reportService: MockContainerReportService()
         )
     }
     
@@ -80,7 +81,8 @@ final class SettingsViewTests: XCTestCase {
         // Given
         let viewModel = TrashBinViewModel(
             apiService: mockAPIService,
-            locationStorage: LocationStorage(userDefaults: MockUserDefaults())
+            locationStorage: LocationStorage(userDefaults: MockUserDefaults()),
+            reportService: MockContainerReportService()
         )
         
         // When
@@ -136,25 +138,53 @@ final class SettingsViewTests: XCTestCase {
     
     // MARK: - API Service Tests
     
-    func testAPIServiceBuildsCorrectURL() {
+    func testAPIServiceBuildsCorrectURL() throws {
         // Given
-        let apiService = TrashBinAPIService()
+        let apiService = GolemioFixtures.apiService()
         let coordinates = CLLocationCoordinate2D(latitude: 50.0755, longitude: 14.4378)
         
         // When
-        let url = apiService.buildURL(for: coordinates, radius: 50)
+        let url = try XCTUnwrap(URLComponents(string: apiService.buildURL(for: coordinates, radius: 50)))
         
         // Then
-        XCTAssertTrue(url.contains("EPSG:4326"))
-        XCTAssertTrue(url.contains("14.4378"))
-        XCTAssertTrue(url.contains("50.0755"))
-        XCTAssertTrue(url.contains("50,meters"))
+        XCTAssertEqual(url.scheme, "https")
+        XCTAssertEqual(url.host, "api.golemio.cz")
+        XCTAssertEqual(url.path, "/v2/sortedwastestations")
+        let query = Dictionary(uniqueKeysWithValues: (url.queryItems ?? []).map { ($0.name, $0.value) })
+        // Golemio expects latitude first.
+        XCTAssertEqual(query["latlng"], "50.0755,14.4378")
+        XCTAssertEqual(query["range"], "50")
+    }
+    
+    func testAPIServiceFailsWithoutAPIKey() {
+        let expectation = XCTestExpectation(description: "Missing API key error")
+        let mockSession = MockURLSession()
+        let apiService = TrashBinAPIService(session: mockSession, apiKey: nil)
+        
+        apiService.fetchTrashBins(from: "https://api.golemio.cz/v2/sortedwastestations") { result in
+            if case .failure(let error) = result, case .missingAPIKey? = error as? APIError {
+                expectation.fulfill()
+            } else {
+                XCTFail("Expected .missingAPIKey, got \(result)")
+            }
+        }
+        
+        wait(for: [expectation], timeout: 1.0)
+        XCTAssertNil(mockSession.lastRequest, "No request should be sent without a key")
+    }
+    
+    func testAPIConfigurationIgnoresUnsubstitutedOrEmptyKey() {
+        XCTAssertNil(APIConfiguration.key(from: nil))
+        XCTAssertNil(APIConfiguration.key(from: ""))
+        XCTAssertNil(APIConfiguration.key(from: "   "))
+        XCTAssertNil(APIConfiguration.key(from: "$(GOLEMIO_API_KEY)"))
+        XCTAssertEqual(APIConfiguration.key(from: " abc.def "), "abc.def")
     }
     
     func testAPIServiceHandlesInvalidURL() {
         // Given
         let expectation = XCTestExpectation(description: "Invalid URL error")
-        let apiService = TrashBinAPIService()
+        let apiService = GolemioFixtures.apiService()
         
         // When
         apiService.fetchTrashBins(from: "") { result in
@@ -180,10 +210,10 @@ final class SettingsViewTests: XCTestCase {
         let expectation = XCTestExpectation(description: "Network error handled")
         let mockSession = MockURLSession()
         mockSession.mockError = NSError(domain: "test", code: -1, userInfo: nil)
-        let apiService = TrashBinAPIService(session: mockSession)
+        let apiService = GolemioFixtures.apiService(session: mockSession)
         
         // When
-        apiService.fetchTrashBins(from: "https://test.com") { result in
+        apiService.fetchTrashBins(from: "https://api.golemio.cz/v2/sortedwastestations") { result in
             // Then
             switch result {
             case .failure(let error):
@@ -318,10 +348,14 @@ class MockUserDefaults: UserDefaults {
 class MockTrashBinAPIService: TrashBinAPIService {
     var fetchWasCalled = false
     var lastURLUsed: String?
-    var mockResponse: TrashBinResponse?
+    var mockResponse: GolemioStationsResponse?
     var mockError: Error?
     
-    override func fetchTrashBins(from urlString: String, completion: @escaping (Result<TrashBinResponse, Error>) -> Void) {
+    init() {
+        super.init(session: MockURLSession(), apiKey: GolemioFixtures.testAPIKey)
+    }
+    
+    override func fetchTrashBins(from urlString: String, completion: @escaping (Result<GolemioStationsResponse, Error>) -> Void) {
         fetchWasCalled = true
         lastURLUsed = urlString
         
@@ -335,12 +369,35 @@ class MockTrashBinAPIService: TrashBinAPIService {
     }
 }
 
+/// In-memory stand-in for `ContainerReportService`, so view model tests never
+/// touch CloudKit (the real service would query the public database).
+final class MockContainerReportService: ContainerReportServicing {
+    var reports: [ContainerReport] = []
+    var submitError: Error?
+    private(set) var submittedReports: [ContainerReport] = []
+
+    func submit(_ report: ContainerReport) async throws {
+        if let submitError { throw submitError }
+        submittedReports.append(report)
+    }
+
+    func fetchReports(for containerIdentifiers: [String]) async throws -> [ContainerReport] {
+        reports.filter { containerIdentifiers.contains($0.containerIdentifier) }
+    }
+
+    func fetchGenericReports() async throws -> [ContainerReport] {
+        reports.filter(\.isGeneric)
+    }
+}
+
 class MockURLSession: URLSession {
     var mockData: Data?
     var mockResponse: URLResponse?
     var mockError: Error?
+    private(set) var lastRequest: URLRequest?
     
-    override func dataTask(with url: URL, completionHandler: @escaping (Data?, URLResponse?, Error?) -> Void) -> URLSessionDataTask {
+    override func dataTask(with request: URLRequest, completionHandler: @escaping (Data?, URLResponse?, Error?) -> Void) -> URLSessionDataTask {
+        lastRequest = request
         return MockURLSessionDataTask {
             completionHandler(self.mockData, self.mockResponse, self.mockError)
         }
@@ -357,35 +414,4 @@ class MockURLSessionDataTask: URLSessionDataTask {
     override func resume() {
         closure()
     }
-}
-
-// MARK: - Test Helper Functions
-
-func createMockResponse() -> TrashBinResponse {
-    let properties = TrashBinProperties(
-        ogcFid: 1,
-        inventarniCislo: "test123",
-        naplnenost1: 10, naplnenost2: 20, naplnenost3: 30,
-        naplnenost4: 40, naplnenost5: 50, naplnenost6: 60, naplnenost7: 70,
-        timestampSvozu1: "23. 4. 2025 16:10",
-        timestampSvozu2: "23. 4. 2025 20:10",
-        timestampSvozu3: "24. 4. 2025 0:10",
-        timestampSvozu4: "24. 4. 2025 4:10",
-        timestampSvozu5: "24. 4. 2025 8:10",
-        timestampSvozu6: "24. 4. 2025 12:10",
-        timestampSvozu7: "24. 4. 2025 16:10",
-        komoditaOdpadSeparovanyTid: 1,
-        komodita: "Test", zkratka: "t",
-        barva: "#0000FF", barvaOutline: "#FFFFFF",
-        objem: 1000
-    )
-    
-    let geometry = Geometry(type: "Point", coordinates: [14.0, 50.0])
-    let feature = Feature(type: "Feature", properties: properties, geometry: geometry, id: "test:1")
-    
-    return TrashBinResponse(
-        type: "FeatureCollection",
-        name: "test",
-        features: [feature]
-    )
 }

@@ -8,34 +8,14 @@ final class ContainerReportTests: XCTestCase {
 
     // MARK: - isMultikomoditniSber detection
 
+    /// Uses an "unknown" trash type ID so detection relies on the name only.
     private func makeProperties(komodita: String) throws -> TrashBinProperties {
-        let json = """
-        {
-            "ogc_fid": 1,
-            "inventarni_cislo": "TEST",
-            "naplnenost_1": 0,
-            "naplnenost_2": 0,
-            "naplnenost_3": 0,
-            "naplnenost_4": 0,
-            "naplnenost_5": 0,
-            "naplnenost_6": 0,
-            "naplnenost_7": 0,
-            "timestamp_svozu_1": "",
-            "timestamp_svozu_2": "",
-            "timestamp_svozu_3": "",
-            "timestamp_svozu_4": "",
-            "timestamp_svozu_5": "",
-            "timestamp_svozu_6": "",
-            "timestamp_svozu_7": "",
-            "komodita_odpad_separovany_tid": 1,
-            "komodita": "\(komodita)",
-            "zkratka": "m",
-            "barva": "#FFBB19",
-            "barva_outline": "#FFFFFF",
-            "objem": 1100
-        }
-        """
-        return try JSONDecoder().decode(TrashBinProperties.self, from: json.data(using: .utf8)!)
+        GolemioFixtures.makeProperties(trashTypeId: 0, komodita: komodita)
+    }
+
+    func testIsMultikomoditniSberDetectsGolemioTrashTypeId() {
+        let properties = GolemioFixtures.makeProperties(trashTypeId: WasteType.multikomoditniSberId, komodita: "Žlutý kontejner")
+        XCTAssertTrue(properties.isMultikomoditniSber)
     }
 
     func testIsMultikomoditniSberDetectsExactMatch() throws {

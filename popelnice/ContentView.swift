@@ -678,7 +678,7 @@ struct MultikomoditniSectionView: View {
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(bin.properties.inventarniCislo)
+                                Text(bin.properties.displayName)
                                     .font(.subheadline)
                                 if let report = viewModel.latestReport(for: bin) {
                                     HStack(spacing: 4) {

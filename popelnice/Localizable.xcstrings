@@ -49,6 +49,16 @@
         }
       }
     },
+    "Check your internet connection and try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkontrolujte připojení k internetu a zkuste to znovu."
+          }
+        }
+      }
+    },
     "Choose a Location on the Map": {
       "localizations": {
         "cs": {
@@ -149,6 +159,16 @@
         }
       }
     },
+    "Enter a valid building registration number (digits and letters, max. 16 characters).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zadejte platné číslo popisné (číslice a písmena, max. 16 znaků)."
+          }
+        }
+      }
+    },
     "Error": {
       "localizations": {
         "cs": {
@@ -211,6 +231,16 @@
         }
       }
     },
+    "Fill level must be between 0 and 100.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naplněnost musí být mezi 0 a 100."
+          }
+        }
+      }
+    },
     "Fill Level Over Time": {
       "localizations": {
         "cs": {
@@ -237,6 +267,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Naplněnost:"
+          }
+        }
+      }
+    },
+    "Golemio API key is not configured": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chybí API klíč pro Golemio"
+          }
+        }
+      }
+    },
+    "Golemio API key was rejected": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Golemio odmítl API klíč"
           }
         }
       }
@@ -407,6 +457,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "OK"
+          }
+        }
+      }
+    },
+    "Please try again later.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkuste to prosím později."
           }
         }
       }
