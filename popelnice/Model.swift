@@ -285,12 +285,6 @@ struct TrashBinProperties {
             .contains("multikomodit")
     }
 
-    /// Fill level readings for the detail chart. The public Golemio API only exposes
-    /// the latest measurement, so this holds at most one point.
-    var timeSeriesData: [(date: Date, fillLevel: Int)] {
-        guard let measuredAt else { return [] }
-        return [(measuredAt, fillLevel)]
-    }
 
     /// Clamps an untrusted percentage to 0...100.
     static func clampedPercent(_ value: Int) -> Int {

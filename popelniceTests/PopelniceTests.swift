@@ -70,9 +70,6 @@ final class PopelniceAppTests: XCTestCase {
         XCTAssertFalse(paper.isCritical)
         XCTAssertEqual(paper.measuredAt, ISO8601DateFormatter().date(from: "2026-11-21T05:28:49Z"))
 
-        // Golemio only exposes the latest reading, so the series has one point.
-        XCTAssertEqual(paper.timeSeriesData.count, 1)
-        XCTAssertEqual(paper.timeSeriesData.first?.fillLevel, 14)
 
         XCTAssertTrue(bins[1].properties.isMultikomoditniSber)
         XCTAssertTrue(bins[1].properties.isCritical) // 80 % > 75 %
