@@ -1,0 +1,60 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "comment" : "Bundle display name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pražská Popelnice"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Pražská Popelnice"
+          }
+        }
+      }
+    },
+    "CFBundleName" : {
+      "comment" : "Bundle name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "popelnice"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "popelnice"
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "comment" : "Privacy - Location When In Use Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aplikace používá vaši polohu pouze pro usnadnění výběru místa, pro které chcete sledovat naplněnost popelnic. Vybrané místo se odesílá do datové platformy Golemio hl. m. Prahy kvůli vyhledání okolních kontejnerů."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Aplikace používá vaši polohu pouze pro usnadnění výběru místa, pro které chcete sledovat naplněnost popelnic. Vybrané místo se odesílá do datové platformy Golemio hl. m. Prahy kvůli vyhledání okolních kontejnerů."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.3"
+}
