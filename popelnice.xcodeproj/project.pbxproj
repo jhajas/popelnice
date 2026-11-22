@@ -27,6 +27,7 @@
 		49A58F242DBB8C3C00E02A10 /* popelnice.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = popelnice.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		49A58F382DBB8C3F00E02A10 /* popelniceTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = popelniceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		49A58F422DBB8C3F00E02A10 /* popelniceUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = popelniceUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		49A58F9A2DBB8C3F00E02A10 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -83,6 +84,7 @@
 		49A58F1B2DBB8C3C00E02A10 = {
 			isa = PBXGroup;
 			children = (
+				49A58F9A2DBB8C3F00E02A10 /* Config.xcconfig */,
 				49A58F262DBB8C3C00E02A10 /* popelnice */,
 				49A58F3B2DBB8C3F00E02A10 /* popelniceTests */,
 				49A58F252DBB8C3C00E02A10 /* Products */,
@@ -276,6 +278,7 @@
 /* Begin XCBuildConfiguration section */
 		49A58F4C2DBB8C3F00E02A10 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 49A58F9A2DBB8C3F00E02A10 /* Config.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -299,7 +302,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = cz.rakovickymlyn.popelnice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -311,6 +314,7 @@
 		};
 		49A58F4D2DBB8C3F00E02A10 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 49A58F9A2DBB8C3F00E02A10 /* Config.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -334,7 +338,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = cz.rakovickymlyn.popelnice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -472,7 +476,7 @@
 				DEVELOPMENT_TEAM = 2RXVNAM69D;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = cz.rakovickymlyn.popelniceTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -491,7 +495,7 @@
 				DEVELOPMENT_TEAM = 2RXVNAM69D;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = cz.rakovickymlyn.popelniceTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -508,7 +512,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 2RXVNAM69D;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = cz.rakovickymlyn.popelniceUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -525,7 +529,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 2RXVNAM69D;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = cz.rakovickymlyn.popelniceUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;

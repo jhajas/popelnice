@@ -22,7 +22,7 @@ class TrashBinViewModel: ObservableObject {
     private var currentCoordinates: CLLocationCoordinate2D
     private let locationStorage: LocationStorage
     private let apiService: TrashBinAPIService
-    private let reportService: ContainerReportService
+    private let reportService: any ContainerReportServicing
     
     // MARK: - Constants
     private enum Constants {
@@ -43,7 +43,7 @@ class TrashBinViewModel: ObservableObject {
     init(
         apiService: TrashBinAPIService? = nil,
         locationStorage: LocationStorage? = nil,
-        reportService: ContainerReportService? = nil
+        reportService: (any ContainerReportServicing)? = nil
     ) {
         self.apiService = apiService ?? TrashBinAPIService()
         let storage = locationStorage ?? LocationStorage()
@@ -59,7 +59,9 @@ class TrashBinViewModel: ObservableObject {
     
     // MARK: - Public Methods
     
-    /// Fetches trash bin data from the API
+    /// Fetches fill levels and pickup schedules for the current location from Golemio.
+    /// A single request returns both, so `trashBins` and `collectionSchedules` are
+    /// updated together.
     func fetchData() {
         isLoading = true
         errorMessage = nil
@@ -76,44 +78,26 @@ class TrashBinViewModel: ObservableObject {
                 // `false` should already see the final `trashBins`/`errorMessage`.
                 switch result {
                 case .success(let response):
-                    self.trashBins = response.features
+                    self.collectionSchedules = response.collectionSchedules
+                    self.trashBins = response.trashBins
                     self.errorMessage = nil
                     self.refreshMultikomoditniReports()
                 case .failure(let error):
                     self.errorMessage = error.localizedDescription
                     self.trashBins = []
+                    self.collectionSchedules = []
                 }
                 
                 self.isLoading = false
             }
         }
         
-        fetchCollectionSchedule()
         refreshGenericBins()
-    }
-    
-    /// Fetches the waste collection schedule (next/previous pickup dates) for the current location
-    func fetchCollectionSchedule() {
-        let url = apiService.buildScheduleURL(for: currentCoordinates, radius: Constants.searchRadiusMeters)
-        
-        apiService.fetchCollectionSchedule(from: url) { [weak self] result in
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                
-                switch result {
-                case .success(let response):
-                    self.collectionSchedules = response.features
-                case .failure:
-                    // Schedule data is a secondary enhancement; failures shouldn't block the main UI.
-                    self.collectionSchedules = []
-                }
-            }
-        }
     }
     
     /// Returns the collection schedule matching the given trash bin, if available.
     func scheduleInfo(for bin: Feature) -> WasteCollectionFeature? {
-        collectionSchedules.first { $0.properties.komodita == bin.properties.komodita }
+        collectionSchedules.first { $0.id == bin.id }
     }
     
     /// Latest crowd-sourced report for the given "Multikomoditní sběr" bin, if any user
@@ -127,7 +111,9 @@ class TrashBinViewModel: ObservableObject {
     /// bins, since the city API always reports 0% fill level for that commodity.
     func reportHistory(for bin: Feature) async -> [ContainerReport] {
         let reports = (try? await reportService.fetchReports(for: [bin.id])) ?? []
-        return reports.sorted { $0.reportedAt < $1.reportedAt }
+        return reports
+            .filter { $0.isValid() && $0.containerIdentifier == bin.id }
+            .sorted { $0.reportedAt < $1.reportedAt }
     }
     
     /// Refreshes the latest crowd-sourced report for each currently loaded
@@ -144,7 +130,8 @@ class TrashBinViewModel: ObservableObject {
         
         Task { [weak self, reportService] in
             guard let reports = try? await reportService.fetchReports(for: identifiers) else { return }
-            let latest = Self.latestPerContainer(reports)
+            let requested = Set(identifiers)
+            let latest = Self.latestPerContainer(reports.filter { requested.contains($0.containerIdentifier) })
                 .reduce(into: [String: ContainerReport]()) { result, report in result[report.containerIdentifier] = report }
             await MainActor.run { [weak self] in
                 self?.reportsByContainerId = latest
@@ -157,7 +144,7 @@ class TrashBinViewModel: ObservableObject {
     func refreshGenericBins() {
         Task { [weak self, reportService] in
             guard let reports = try? await reportService.fetchGenericReports() else { return }
-            let sorted = Self.latestPerContainer(reports)
+            let sorted = Self.latestPerContainer(reports.filter(\.isGeneric))
                 .sorted { ($0.cisloPopisne ?? "") < ($1.cisloPopisne ?? "") }
             await MainActor.run { [weak self] in
                 self?.genericBins = sorted
@@ -173,6 +160,10 @@ class TrashBinViewModel: ObservableObject {
     @MainActor
     @discardableResult
     func submitReport(fillLevel: Int, for bin: Feature) async -> Bool {
+        guard ContainerReport.isValidFillLevel(fillLevel) else {
+            reportError = ContainerReportError.invalidFillLevel.localizedDescription
+            return false
+        }
         let report = ContainerReport(
             id: nil,
             containerIdentifier: bin.id,
@@ -201,7 +192,15 @@ class TrashBinViewModel: ObservableObject {
     ///   the value as persisted.
     @MainActor
     @discardableResult
-    func addGenericBin(cisloPopisne: String, fillLevel: Int) async -> Bool {
+    func addGenericBin(cisloPopisne rawCisloPopisne: String, fillLevel: Int) async -> Bool {
+        guard ContainerReport.isValidFillLevel(fillLevel) else {
+            reportError = ContainerReportError.invalidFillLevel.localizedDescription
+            return false
+        }
+        guard let cisloPopisne = ContainerReport.normalizedCisloPopisne(rawCisloPopisne) else {
+            reportError = ContainerReportError.invalidCisloPopisne.localizedDescription
+            return false
+        }
         let identifier = ContainerReport.genericIdentifier(for: cisloPopisne)
         let report = ContainerReport(
             id: nil,
@@ -226,8 +225,9 @@ class TrashBinViewModel: ObservableObject {
 
     
     /// Reduces a list of reports down to only the most recent one per `containerIdentifier`.
+    /// Invalid reports (public-database records anyone can write) are dropped first.
     private static func latestPerContainer(_ reports: [ContainerReport]) -> [ContainerReport] {
-        Dictionary(grouping: reports, by: { $0.containerIdentifier })
+        Dictionary(grouping: reports.filter { $0.isValid() }, by: { $0.containerIdentifier })
             .values
             .compactMap { $0.max(by: { $0.reportedAt < $1.reportedAt }) }
     }
@@ -311,94 +311,115 @@ class LocationStorage {
     }
 }
 
+// MARK: - API Configuration
+/// Reads the Golemio API key injected at build time.
+///
+/// The key is defined in the git-ignored `Secrets.xcconfig` (see
+/// `Secrets.example.xcconfig`), exposed through `Config.xcconfig` as the
+/// `GOLEMIO_API_KEY` build setting and copied into Info.plist as `GolemioAPIKey`.
+enum APIConfiguration {
+    static var golemioAPIKey: String? {
+        key(from: Bundle.main.object(forInfoDictionaryKey: "GolemioAPIKey") as? String)
+    }
+
+    /// Normalizes a raw Info.plist value: returns `nil` when empty or when the
+    /// build setting wasn't substituted (no `Secrets.xcconfig`).
+    static func key(from raw: String?) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty,
+              !trimmed.hasPrefix("$(")
+        else { return nil }
+        return trimmed
+    }
+}
+
 // MARK: - API Service
-/// Handles API communication for fetching trash bin data
+/// Handles communication with the Golemio open data API
+/// (`GET /v2/sortedwastestations`, docs: https://api.golemio.cz/docs/public-openapi/).
 class TrashBinAPIService {
-    private enum API {
-        static let baseURL = "https://webgis.mepnet.cz/services/mapserver/common/paod/gservice"
-        static let typeName = "odse-bar-i"
-        static let service = "WFS"
-        static let request = "GetFeature"
-        static let outputFormat = "json"
-        static let version = "1.1.0"
-        static let srsName = "EPSG:4326"
+    enum API {
+        static let baseURL = "https://api.golemio.cz/v2/sortedwastestations"
+        static let host = "api.golemio.cz"
+        static let accessTokenHeader = "X-Access-Token"
+        static let requestTimeout: TimeInterval = 30
+        static let resourceTimeout: TimeInterval = 60
     }
     
-    private enum ScheduleAPI {
-        static let baseURL = "https://webgis.mepnet.cz/services/mapserver/common/paod-loc/gservice"
-        static let typeName = "odse-i"
-        static let service = "WFS"
-        static let request = "GetFeature"
-        static let outputFormat = "json"
-        static let version = "1.1.0"
-        static let srsName = "EPSG:4326"
+    /// Session used in production. Ephemeral with no URL cache or cookies (so
+    /// authenticated requests/responses aren't persisted to disk) and with a
+    /// delegate that refuses redirects away from `api.golemio.cz`, because
+    /// `URLSession` would otherwise forward the `X-Access-Token` header to the
+    /// redirect target.
+    static let defaultSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.timeoutIntervalForRequest = API.requestTimeout
+        configuration.timeoutIntervalForResource = API.resourceTimeout
+        return URLSession(configuration: configuration, delegate: GolemioRedirectGuard(), delegateQueue: nil)
+    }()
+    
+    /// Whether the API key may be sent to `url`: HTTPS to the Golemio API host only.
+    static func isAllowedAPIURL(_ url: URL?) -> Bool {
+        guard let url,
+              url.scheme?.lowercased() == "https",
+              url.host?.lowercased() == API.host,
+              url.port == nil || url.port == 443
+        else { return false }
+        return true
     }
     
     private let session: URLSession
+    private let apiKey: String?
     
-    init(session: URLSession = .shared) {
+    /// - Parameters:
+    ///   - session: Inject a mock-backed session in tests.
+    ///   - apiKey: Golemio API key; defaults to the key bundled at build time.
+    init(session: URLSession = TrashBinAPIService.defaultSession, apiKey: String? = APIConfiguration.golemioAPIKey) {
         self.session = session
+        self.apiKey = apiKey
     }
     
+    /// Builds the request URL for stations within `radius` meters of `coordinates`,
+    /// sorted by distance. Golemio expects `latlng` as "latitude,longitude".
     func buildURL(for coordinates: CLLocationCoordinate2D, radius: Int) -> String {
-        let cqlFilter = "DWITHIN(geom,POINT(\(coordinates.longitude) \(coordinates.latitude)),\(radius),meters)"
-        
         var components = URLComponents(string: API.baseURL)!
         components.queryItems = [
-            URLQueryItem(name: "typeName", value: API.typeName),
-            URLQueryItem(name: "service", value: API.service),
-            URLQueryItem(name: "request", value: API.request),
-            URLQueryItem(name: "outputFormat", value: API.outputFormat),
-            URLQueryItem(name: "version", value: API.version),
-            URLQueryItem(name: "srsName", value: API.srsName),
-            URLQueryItem(name: "cql_filter", value: cqlFilter)
+            URLQueryItem(name: "latlng", value: "\(coordinates.latitude),\(coordinates.longitude)"),
+            URLQueryItem(name: "range", value: String(radius))
         ]
-        
         return components.url?.absoluteString ?? API.baseURL
     }
     
-    /// Builds the URL for fetching the waste collection schedule (odse-i layer),
-    /// using standard WGS84 (GPS) coordinates like the other layers.
-    func buildScheduleURL(for coordinates: CLLocationCoordinate2D, radius: Int) -> String {
-        let cqlFilter = "DWITHIN(geom,POINT(\(coordinates.longitude) \(coordinates.latitude)),\(radius),meters)"
-        
-        var components = URLComponents(string: ScheduleAPI.baseURL)!
-        components.queryItems = [
-            URLQueryItem(name: "typeName", value: ScheduleAPI.typeName),
-            URLQueryItem(name: "service", value: ScheduleAPI.service),
-            URLQueryItem(name: "request", value: ScheduleAPI.request),
-            URLQueryItem(name: "outputFormat", value: ScheduleAPI.outputFormat),
-            URLQueryItem(name: "version", value: ScheduleAPI.version),
-            URLQueryItem(name: "srsName", value: ScheduleAPI.srsName),
-            URLQueryItem(name: "cql_filter", value: cqlFilter)
-        ]
-        
-        return components.url?.absoluteString ?? ScheduleAPI.baseURL
+    /// Fetches waste stations (with per-container fill levels and pickup schedule).
+    func fetchTrashBins(from urlString: String, completion: @escaping (Result<GolemioStationsResponse, Error>) -> Void) {
+        performRequest(urlString: urlString, decodingType: GolemioStationsResponse.self, completion: completion)
     }
     
-    func fetchTrashBins(from urlString: String, completion: @escaping (Result<TrashBinResponse, Error>) -> Void) {
-        performRequest(urlString: urlString, decodingType: TrashBinResponse.self, completion: completion)
-    }
-    
-    /// Fetches the waste collection schedule from the odse-i layer
-    func fetchCollectionSchedule(from urlString: String, completion: @escaping (Result<WasteCollectionResponse, Error>) -> Void) {
-        performRequest(urlString: urlString, decodingType: WasteCollectionResponse.self, completion: completion)
-    }
-    
-    /// Shared request + decode logic used by all WFS layer fetches.
-    /// Detects non-JSON responses (e.g. WFS/GeoServer exception reports returned as
-    /// HTML or XML) and surfaces a clearer error instead of a generic decoding failure.
+    /// Shared request + decode logic. Adds the `X-Access-Token` header and maps
+    /// HTTP/auth failures to `APIError`.
     private func performRequest<T: Decodable>(
         urlString: String,
         decodingType: T.Type,
         completion: @escaping (Result<T, Error>) -> Void
     ) {
-        guard let url = URL(string: urlString) else {
+        // Never attach the API key to anything but HTTPS requests to Golemio.
+        guard let url = URL(string: urlString), Self.isAllowedAPIURL(url) else {
             completion(.failure(APIError.invalidURL))
             return
         }
+        guard let apiKey, !apiKey.isEmpty else {
+            completion(.failure(APIError.missingAPIKey))
+            return
+        }
         
-        session.dataTask(with: url) { data, response, error in
+        var request = URLRequest(url: url, timeoutInterval: API.requestTimeout)
+        request.setValue(apiKey, forHTTPHeaderField: API.accessTokenHeader)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        
+        session.dataTask(with: request) { data, response, error in
             if let error = error {
                 completion(.failure(APIError.networkError(error)))
                 return
@@ -410,29 +431,41 @@ class TrashBinAPIService {
             }
             
             if let httpResponse = response as? HTTPURLResponse, !(200...299).contains(httpResponse.statusCode) {
-                let body = String(data: data.prefix(500), encoding: .utf8) ?? ""
-                completion(.failure(APIError.serverError(statusCode: httpResponse.statusCode, message: body)))
-                return
-            }
-            
-            let trimmed = String(data: data.prefix(200), encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if trimmed.hasPrefix("<") {
-                // Server returned an HTML/XML error (e.g. a WFS ServiceExceptionReport)
-                // instead of the requested JSON, most often due to an invalid CQL filter
-                // or coordinate system mismatch.
-                completion(.failure(APIError.serverError(statusCode: 0, message: trimmed)))
+                if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
+                    completion(.failure(APIError.unauthorized))
+                } else {
+                    // The body is kept for debugging only; `errorDescription` never
+                    // shows it to the user.
+                    let body = String(data: data.prefix(500), encoding: .utf8) ?? ""
+                    completion(.failure(APIError.serverError(statusCode: httpResponse.statusCode, message: body)))
+                }
                 return
             }
             
             do {
-                let decoder = JSONDecoder()
-                let decoded = try decoder.decode(decodingType, from: data)
+                let decoded = try JSONDecoder().decode(decodingType, from: data)
                 completion(.success(decoded))
             } catch {
                 completion(.failure(APIError.decodingError(error)))
             }
         }.resume()
+    }
+}
+
+// MARK: - Redirect guard
+/// Refuses HTTP redirects to anything other than HTTPS `api.golemio.cz`, so the
+/// `X-Access-Token` header (which `URLSession` copies onto redirected requests)
+/// can't leak to another host. A refused redirect surfaces as a non-2xx
+/// `APIError.serverError`.
+final class GolemioRedirectGuard: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(TrashBinAPIService.isAllowedAPIURL(request.url) ? request : nil)
     }
 }
 
@@ -443,6 +476,8 @@ enum APIError: LocalizedError {
     case networkError(Error)
     case decodingError(Error)
     case serverError(statusCode: Int, message: String)
+    case missingAPIKey
+    case unauthorized
     
     var errorDescription: String? {
         switch self {
@@ -459,6 +494,10 @@ enum APIError: LocalizedError {
                 return String(localized: "Server returned an error") + " (\(statusCode))"
             }
             return String(localized: "Server returned an unexpected response")
+        case .missingAPIKey:
+            return String(localized: "Golemio API key is not configured")
+        case .unauthorized:
+            return String(localized: "Golemio API key was rejected")
         }
     }
 }

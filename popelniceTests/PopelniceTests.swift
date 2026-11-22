@@ -7,7 +7,11 @@ final class PopelniceAppTests: XCTestCase {
     
     override func setUp() {
         super.setUp()
-        viewModel = TrashBinViewModel()
+        viewModel = TrashBinViewModel(
+            apiService: MockTrashBinAPIService(),
+            locationStorage: LocationStorage(userDefaults: MockUserDefaults()),
+            reportService: MockContainerReportService()
+        )
     }
     
     override func tearDown() {
@@ -27,145 +31,79 @@ final class PopelniceAppTests: XCTestCase {
         XCTAssertNotEqual(greenColor, yellowColor)
     }
     
-    func testTrashBinPropertiesParsing() {
-        // Create sample JSON for testing
-        let json = """
-        {
-            "ogc_fid": 25558,
-            "inventarni_cislo": "S0012074TPV3200SV4622",
-            "naplnenost_1": 57,
-            "naplnenost_2": 55,
-            "naplnenost_3": 52,
-            "naplnenost_4": 52,
-            "naplnenost_5": 52,
-            "naplnenost_6": 50,
-            "naplnenost_7": 76,
-            "timestamp_svozu_1": "23. 4. 2025 16:10",
-            "timestamp_svozu_2": "23. 4. 2025 20:10",
-            "timestamp_svozu_3": "24. 4. 2025 0:10",
-            "timestamp_svozu_4": "24. 4. 2025 4:10",
-            "timestamp_svozu_5": "24. 4. 2025 8:10",
-            "timestamp_svozu_6": "24. 4. 2025 12:10",
-            "timestamp_svozu_7": "24. 4. 2025 16:10",
-            "komodita_odpad_separovany_tid": 1,
-            "komodita": "Papír",
-            "zkratka": "p",
-            "barva": "#0000FF",
-            "barva_outline": "#FFFFFF",
-            "objem": 3200
-        }
-        """
-        
-        let data = json.data(using: .utf8)!
-        let decoder = JSONDecoder()
-        
-        do {
-            let properties = try decoder.decode(TrashBinProperties.self, from: data)
-            
-            // Test parsed values
-            XCTAssertEqual(properties.komodita, "Papír")
-            XCTAssertEqual(properties.objem, 3200)
-            XCTAssertEqual(properties.ogcFid, 25558)
-            XCTAssertEqual(properties.naplnenost7, 76)
-            XCTAssertEqual(properties.barva, "#0000FF")
-            
-            // Test computed properties
-            XCTAssertEqual(properties.latestFillLevel, 76)
-            XCTAssertTrue(properties.isCritical) // Should be true as naplnenost_7 is 76 > 75
-            
-            // Test time series data formation
-            let timeSeriesData = properties.timeSeriesData
-            XCTAssertEqual(timeSeriesData.count, 7)
-            
-            // First entry should be from timestamp_svozu_1
-            let formatter = DateFormatter()
-            formatter.dateFormat = "dd. M. yyyy HH:mm"
-            let expectedFirstDate = formatter.date(from: "23. 4. 2025 16:10")
-            XCTAssertEqual(timeSeriesData.first?.date, expectedFirstDate)
-            XCTAssertEqual(timeSeriesData.first?.fillLevel, 57)
-            
-        } catch {
-            XCTFail("Failed to decode JSON: \(error)")
-        }
+    func testGolemioResponseParsing() throws {
+        let response = try GolemioFixtures.decodedResponse()
+
+        XCTAssertEqual(response.features.count, 1)
+        let station = response.features[0]
+        XCTAssertEqual(station.properties.id, 3155)
+        XCTAssertEqual(station.properties.name, "Vinohradská 1971/38")
+        XCTAssertEqual(station.properties.stationNumber, "0002/ 016")
+        XCTAssertEqual(station.properties.district, "praha-2")
+        XCTAssertEqual(station.properties.containers.count, 3)
+        XCTAssertEqual(station.geometry.coordinates[0], 14.439124935915572, accuracy: 1e-9)
+        XCTAssertEqual(station.geometry.coordinates[1], 50.07743138452639, accuracy: 1e-9)
+
+        let paper = station.properties.containers[0]
+        XCTAssertEqual(paper.identifier, 14156)
+        XCTAssertEqual(paper.trashType.description, "Papír")
+        XCTAssertEqual(paper.lastMeasurement?.percentCalculated, 14)
+        XCTAssertEqual(paper.cleaningFrequency?.nextPick, "2026-11-22")
+
+        // Container without a sensor or schedule still decodes.
+        let glass = station.properties.containers[2]
+        XCTAssertNil(glass.lastMeasurement)
+        XCTAssertNil(glass.cleaningFrequency?.nextPick)
+        XCTAssertNil(glass.lastPick)
     }
-    
-    func testTrashBinResponseParsing() {
-        // Create sample JSON for testing a full response
-        let json = """
-        {
-          "type": "FeatureCollection",
-          "name": "odse-bar-i",
-          "crs": {
-            "type": "name",
-            "properties": {
-              "name": "urn:ogc:def:crs:EPSG::5514"
-            }
-          },
-          "features": [
-            {
-              "type": "Feature",
-              "properties": {
-                "ogc_fid": 25558,
-                "inventarni_cislo": "S0012074TPV3200SV4622",
-                "naplnenost_1": 57,
-                "naplnenost_2": 55,
-                "naplnenost_3": 52,
-                "naplnenost_4": 52,
-                "naplnenost_5": 52,
-                "naplnenost_6": 50,
-                "naplnenost_7": 66,
-                "timestamp_svozu_1": "23. 4. 2025 16:10",
-                "timestamp_svozu_2": "23. 4. 2025 20:10",
-                "timestamp_svozu_3": "24. 4. 2025 0:10",
-                "timestamp_svozu_4": "24. 4. 2025 4:10",
-                "timestamp_svozu_5": "24. 4. 2025 8:10",
-                "timestamp_svozu_6": "24. 4. 2025 12:10",
-                "timestamp_svozu_7": "24. 4. 2025 16:10",
-                "komodita_odpad_separovany_tid": 1,
-                "komodita": "Papír",
-                "zkratka": "p",
-                "barva": "#0000FF",
-                "barva_outline": "#FFFFFF",
-                "objem": 3200
-              },
-              "geometry": {
-                "type": "Point",
-                "coordinates": [-743357.675894, -1051765.3631]
-              },
-              "id": "odse-bar-i:25558"
-            }
-          ]
-        }
-        """
-        
-        let data = json.data(using: .utf8)!
-        let decoder = JSONDecoder()
-        
-        do {
-            let response = try decoder.decode(TrashBinResponse.self, from: data)
-            
-            // Test parsed values
-            XCTAssertEqual(response.type, "FeatureCollection")
-            XCTAssertEqual(response.name, "odse-bar-i")
-            XCTAssertEqual(response.features.count, 1)
-            
-            // Test feature properties
-            let feature = response.features.first!
-            XCTAssertEqual(feature.id, "odse-bar-i:25558")
-            XCTAssertEqual(feature.properties.komodita, "Papír")
-            XCTAssertFalse(feature.properties.isCritical) // 66 < 75
-            
-            // Test geometry
-            XCTAssertEqual(feature.geometry.type, "Point")
-            XCTAssertEqual(feature.geometry.coordinates.count, 2)
-            XCTAssertEqual(feature.geometry.coordinates[0], -743357.675894)
-            XCTAssertEqual(feature.geometry.coordinates[1], -1051765.3631)
-            
-        } catch {
-            XCTFail("Failed to decode JSON: \(error)")
-        }
+
+    func testTrashBinsIncludeOnlyContainersWithSensorReadings() throws {
+        let bins = try GolemioFixtures.decodedResponse().trashBins
+
+        XCTAssertEqual(bins.map(\.id), ["golemio:14156", "golemio:37223"])
+
+        let paper = bins[0].properties
+        XCTAssertEqual(paper.komodita, "Papír")
+        XCTAssertEqual(paper.objem, 2150)
+        XCTAssertEqual(paper.containerType, "2150 Reflex SV")
+        XCTAssertEqual(paper.latestFillLevel, 14)
+        XCTAssertFalse(paper.isCritical)
+        XCTAssertEqual(paper.measuredAt, ISO8601DateFormatter().date(from: "2026-11-21T05:28:49Z"))
+
+
+        XCTAssertTrue(bins[1].properties.isMultikomoditniSber)
+        XCTAssertTrue(bins[1].properties.isCritical) // 80 % > 75 %
     }
-    
+
+    func testResponseFailsToDecodeOnMalformedJSON() {
+        XCTAssertThrowsError(try JSONDecoder().decode(GolemioStationsResponse.self, from: Data("{\"features\": 1}".utf8)))
+    }
+
+    func testVolumeParsingFromContainerType() {
+        XCTAssertEqual(TrashBinProperties.volume(fromContainerType: "3350 Atomium Reflex SV"), 3350)
+        XCTAssertEqual(TrashBinProperties.volume(fromContainerType: "240 normální HV"), 240)
+        XCTAssertEqual(TrashBinProperties.volume(fromContainerType: "Reflex"), 0)
+        XCTAssertEqual(TrashBinProperties.volume(fromContainerType: nil), 0)
+    }
+
+    func testDateParserHandlesFractionalAndPlainTimestamps() {
+        XCTAssertNotNil(GolemioDateParser.timestamp("2026-11-21T05:28:49.000Z"))
+        XCTAssertNotNil(GolemioDateParser.timestamp("2026-11-21T05:28:49Z"))
+        XCTAssertNil(GolemioDateParser.timestamp("21. 11. 2026"))
+        XCTAssertNil(GolemioDateParser.timestamp(nil))
+    }
+
+    func testDateParserReadsCalendarDayAsPragueMidnight() throws {
+        let date = try XCTUnwrap(GolemioDateParser.calendarDay("2026-11-22"))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Prague"))
+        let parts = calendar.dateComponents([.year, .month, .day, .hour], from: date)
+        XCTAssertEqual(parts.year, 2026)
+        XCTAssertEqual(parts.month, 11)
+        XCTAssertEqual(parts.day, 22)
+        XCTAssertEqual(parts.hour, 0)
+    }
+
     func testViewModelInitialState() {
         // Test initial state
         XCTAssertTrue(viewModel.isLoading) // Should start loading
@@ -176,27 +114,7 @@ final class PopelniceAppTests: XCTestCase {
     }
     
     func testViewModelSelection() {
-        // Create a mock feature
-        let properties = TrashBinProperties(
-            ogcFid: 1,
-            inventarniCislo: "test",
-            naplnenost1: 10, naplnenost2: 20, naplnenost3: 30,
-            naplnenost4: 40, naplnenost5: 50, naplnenost6: 60, naplnenost7: 70,
-            timestampSvozu1: "23. 4. 2025 16:10",
-            timestampSvozu2: "23. 4. 2025 20:10",
-            timestampSvozu3: "24. 4. 2025 0:10",
-            timestampSvozu4: "24. 4. 2025 4:10",
-            timestampSvozu5: "24. 4. 2025 8:10",
-            timestampSvozu6: "24. 4. 2025 12:10",
-            timestampSvozu7: "24. 4. 2025 16:10",
-            komoditaOdpadSeparovanyTid: 1,
-            komodita: "Test", zkratka: "t",
-            barva: "#FF0000", barvaOutline: "#FFFFFF",
-            objem: 1000
-        )
-        
-        let geometry = Geometry(type: "Point", coordinates: [0, 0])
-        let testFeature = Feature(type: "Feature", properties: properties, geometry: geometry, id: "test:1")
+        let testFeature = GolemioFixtures.makeFeature(id: "test:1", komodita: "Test", fillLevel: 70)
         
         // Test selection
         viewModel.selectBin(testFeature)
@@ -212,6 +130,8 @@ final class PopelniceAppTests: XCTestCase {
     class MockURLProtocol: URLProtocol {
         static var mockData: Data?
         static var mockError: Error?
+        static var mockStatusCode = 200
+        static var lastRequest: URLRequest?
         
         override class func canInit(with request: URLRequest) -> Bool {
             return true
@@ -222,6 +142,7 @@ final class PopelniceAppTests: XCTestCase {
         }
         
         override func startLoading() {
+            MockURLProtocol.lastRequest = request
             if let error = MockURLProtocol.mockError {
                 self.client?.urlProtocol(self, didFailWithError: error)
                 return
@@ -233,7 +154,7 @@ final class PopelniceAppTests: XCTestCase {
             let data = MockURLProtocol.mockData ?? Data()
             let response = HTTPURLResponse(
                 url: self.request.url!,
-                statusCode: 200,
+                statusCode: MockURLProtocol.mockStatusCode,
                 httpVersion: "HTTP/1.1",
                 headerFields: nil
             )!
@@ -249,55 +170,8 @@ final class PopelniceAppTests: XCTestCase {
     func testNetworkFetchSuccess() {
         let expectation = XCTestExpectation(description: "Network fetch succeeds")
         
-        // Configure mock data
-        let mockJson = """
-        {
-          "type": "FeatureCollection",
-          "name": "odse-bar-i",
-          "crs": {
-            "type": "name",
-            "properties": {
-              "name": "urn:ogc:def:crs:EPSG::5514"
-            }
-          },
-          "features": [
-            {
-              "type": "Feature",
-              "properties": {
-                "ogc_fid": 25558,
-                "inventarni_cislo": "S0012074TPV3200SV4622",
-                "naplnenost_1": 57,
-                "naplnenost_2": 55,
-                "naplnenost_3": 52,
-                "naplnenost_4": 52,
-                "naplnenost_5": 52,
-                "naplnenost_6": 50,
-                "naplnenost_7": 66,
-                "timestamp_svozu_1": "23. 4. 2025 16:10",
-                "timestamp_svozu_2": "23. 4. 2025 20:10",
-                "timestamp_svozu_3": "24. 4. 2025 0:10",
-                "timestamp_svozu_4": "24. 4. 2025 4:10",
-                "timestamp_svozu_5": "24. 4. 2025 8:10",
-                "timestamp_svozu_6": "24. 4. 2025 12:10",
-                "timestamp_svozu_7": "24. 4. 2025 16:10",
-                "komodita_odpad_separovany_tid": 1,
-                "komodita": "Papír",
-                "zkratka": "p",
-                "barva": "#0000FF",
-                "barva_outline": "#FFFFFF",
-                "objem": 3200
-              },
-              "geometry": {
-                "type": "Point",
-                "coordinates": [-743357.675894, -1051765.3631]
-              },
-              "id": "odse-bar-i:25558"
-            }
-          ]
-        }
-        """
-        
-        MockURLProtocol.mockData = mockJson.data(using: .utf8)
+        MockURLProtocol.mockData = GolemioFixtures.stationsData
+        MockURLProtocol.mockStatusCode = 200
         MockURLProtocol.mockError = nil
         
         // Configure URLSession with mock
@@ -308,8 +182,9 @@ final class PopelniceAppTests: XCTestCase {
         // Create view model using an API service backed by the mock session, and an
         // isolated in-memory location store so it never touches UserDefaults.standard.
         let testViewModel = TrashBinViewModel(
-            apiService: TrashBinAPIService(session: mockSession),
-            locationStorage: LocationStorage(userDefaults: MockUserDefaults())
+            apiService: GolemioFixtures.apiService(session: mockSession),
+            locationStorage: LocationStorage(userDefaults: MockUserDefaults()),
+            reportService: MockContainerReportService()
         )
         
         // Observer changes in published properties
@@ -317,9 +192,15 @@ final class PopelniceAppTests: XCTestCase {
             .sink { isLoading in
                 if !isLoading {
                     // Check if data loaded successfully
-                    XCTAssertEqual(testViewModel.trashBins.count, 1)
+                    XCTAssertEqual(testViewModel.trashBins.count, 2)
                     XCTAssertEqual(testViewModel.trashBins.first?.properties.komodita, "Papír")
+                    // Schedules include the unmonitored container too.
+                    XCTAssertEqual(testViewModel.collectionSchedules.count, 3)
                     XCTAssertNil(testViewModel.errorMessage)
+                    // The request must authenticate with the API key header.
+                    let request = MockURLProtocol.lastRequest
+                    XCTAssertEqual(request?.value(forHTTPHeaderField: "X-Access-Token"), GolemioFixtures.testAPIKey)
+                    XCTAssertEqual(request?.url?.host, "api.golemio.cz")
                     expectation.fulfill()
                 }
             }
@@ -337,6 +218,7 @@ final class PopelniceAppTests: XCTestCase {
         // Configure mock error
         struct MockError: Error {}
         MockURLProtocol.mockData = nil
+        MockURLProtocol.mockStatusCode = 200
         MockURLProtocol.mockError = MockError()
         
         // Configure URLSession with mock
@@ -347,8 +229,9 @@ final class PopelniceAppTests: XCTestCase {
         // Create view model using an API service backed by the mock session, and an
         // isolated in-memory location store so it never touches UserDefaults.standard.
         let testViewModel = TrashBinViewModel(
-            apiService: TrashBinAPIService(session: mockSession),
-            locationStorage: LocationStorage(userDefaults: MockUserDefaults())
+            apiService: GolemioFixtures.apiService(session: mockSession),
+            locationStorage: LocationStorage(userDefaults: MockUserDefaults()),
+            reportService: MockContainerReportService()
         )
         
         // Observer changes in published properties
@@ -375,50 +258,15 @@ final class PopelniceAppTests: XCTestCase {
 class PopelniceAppUITests: XCTestCase {
     
     func testBarChartRendering() {
-        // Sample data for testing
-        let properties1 = TrashBinProperties(
-            ogcFid: 1,
-            inventarniCislo: "test1",
-            naplnenost1: 10, naplnenost2: 20, naplnenost3: 30,
-            naplnenost4: 40, naplnenost5: 50, naplnenost6: 60, naplnenost7: 70,
-            timestampSvozu1: "23. 4. 2025 16:10",
-            timestampSvozu2: "23. 4. 2025 20:10",
-            timestampSvozu3: "24. 4. 2025 0:10",
-            timestampSvozu4: "24. 4. 2025 4:10",
-            timestampSvozu5: "24. 4. 2025 8:10",
-            timestampSvozu6: "24. 4. 2025 12:10",
-            timestampSvozu7: "24. 4. 2025 16:10",
-            komoditaOdpadSeparovanyTid: 1,
-            komodita: "Papír", zkratka: "p",
-            barva: "#0000FF", barvaOutline: "#FFFFFF",
-            objem: 3200
-        )
-        
-        let properties2 = TrashBinProperties(
-            ogcFid: 2,
-            inventarniCislo: "test2",
-            naplnenost1: 15, naplnenost2: 25, naplnenost3: 35,
-            naplnenost4: 45, naplnenost5: 55, naplnenost6: 65, naplnenost7: 80, // Critical level
-            timestampSvozu1: "23. 4. 2025 16:10",
-            timestampSvozu2: "23. 4. 2025 20:10",
-            timestampSvozu3: "24. 4. 2025 0:10",
-            timestampSvozu4: "24. 4. 2025 4:10",
-            timestampSvozu5: "24. 4. 2025 8:10",
-            timestampSvozu6: "24. 4. 2025 12:10",
-            timestampSvozu7: "24. 4. 2025 16:10",
-            komoditaOdpadSeparovanyTid: 3,
-            komodita: "Sklo", zkratka: "s",
-            barva: "#009600", barvaOutline: "#FFFFFF",
-            objem: 2500
-        )
-        
-        let geometry = Geometry(type: "Point", coordinates: [0, 0])
-        
-        let feature1 = Feature(type: "Feature", properties: properties1, geometry: geometry, id: "test:1")
-        let feature2 = Feature(type: "Feature", properties: properties2, geometry: geometry, id: "test:2")
+        let feature1 = GolemioFixtures.makeFeature(id: "test:1", komodita: "Papír", fillLevel: 70)
+        let feature2 = GolemioFixtures.makeFeature(id: "test:2", komodita: "Sklo", trashTypeId: 1, fillLevel: 80) // Critical level
         
         // Create a view model with test data
-        let viewModel = TrashBinViewModel()
+        let viewModel = TrashBinViewModel(
+            apiService: MockTrashBinAPIService(),
+            locationStorage: LocationStorage(userDefaults: MockUserDefaults()),
+            reportService: MockContainerReportService()
+        )
         viewModel.trashBins = [feature1, feature2]
         
         // Assertions about the view model state

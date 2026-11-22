@@ -1,0 +1,13 @@
+// Shared build configuration for the "popelnice" app target (committed to git).
+//
+// Secrets such as the Golemio API key live in `Secrets.xcconfig`, which is
+// git-ignored. Create it by copying `Secrets.example.xcconfig`:
+//
+//     cp Secrets.example.xcconfig Secrets.xcconfig
+//
+// The `#include?` is optional, so the project still builds without it; the app
+// then shows a "missing API key" error instead of loading data.
+
+GOLEMIO_API_KEY =
+
+#include? "Secrets.xcconfig"

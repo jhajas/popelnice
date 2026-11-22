@@ -2,9 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Aplikace používá vaši polohu pouze pro usnadnění výběru místa, pro které chcete sledovat naplněnost popelnic.</string>
+	<key>GolemioAPIKey</key>
+	<string>$(GOLEMIO_API_KEY)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Aplikace používá vaši polohu pouze pro usnadnění výběru místa, pro které chcete sledovat naplněnost popelnic. Vybrané místo se odesílá do datové platformy Golemio hl. m. Prahy kvůli vyhledání okolních kontejnerů.</string>
 </dict>
 </plist>

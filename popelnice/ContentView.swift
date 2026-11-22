@@ -46,7 +46,7 @@ struct ContentView: View {
                     })
                 } else if viewModel.selectedBin != nil {
                     DetailChartView(bin: viewModel.selectedBin!)
-                        .navigationTitle("Trend Details")
+                        .navigationTitle("Details")
                         .toolbar {
                             ToolbarItem(placement: .navigationBarLeading) {
                                 Button(action: {
@@ -81,6 +81,8 @@ struct ContentView: View {
                                     .frame(height: 300)
                                     .padding(.horizontal)
                             }
+                            
+                            NextCollectionSectionView()
                             
                             MultikomoditniSectionView(
                                 bins: viewModel.trashBins.filter { $0.properties.isMultikomoditniSber }
@@ -131,6 +133,84 @@ struct AggregatedFillLevel: Identifiable {
     /// One of the underlying bins, used when the user taps this bar/legend item to
     /// open `DetailChartView`.
     let representativeBin: Feature
+}
+
+/// Next pickup for one waste type at the current location, shown on the main screen.
+struct NextCollectionItem: Identifiable, Equatable {
+    var id: String { komodita }
+    let komodita: String
+    let trashTypeId: Int
+    let date: Date
+
+    var color: Color { Color(hex: WasteType.hexColor(forTrashTypeId: trashTypeId)) }
+}
+
+/// Pure logic behind the "Next Collection" section, kept free of SwiftUI so it can
+/// be unit tested directly.
+enum NextCollectionAggregator {
+    /// The earliest upcoming pickup (today or later) per waste type, sorted by date
+    /// and then by name. Schedules without a date, or whose date is already in the
+    /// past (stale data), are ignored.
+    static func nextCollections(
+        from schedules: [WasteCollectionFeature],
+        today: Date = Date(),
+        calendar: Calendar = .current
+    ) -> [NextCollectionItem] {
+        let startOfToday = calendar.startOfDay(for: today)
+        return Dictionary(grouping: schedules, by: { $0.properties.komodita })
+            .compactMap { komodita, group -> NextCollectionItem? in
+                let upcoming = group.compactMap { schedule -> (Date, Int)? in
+                    guard let date = schedule.properties.nextCollectionDate, date >= startOfToday else { return nil }
+                    return (date, schedule.properties.trashTypeId)
+                }
+                guard let earliest = upcoming.min(by: { $0.0 < $1.0 }) else { return nil }
+                return NextCollectionItem(komodita: komodita, trashTypeId: earliest.1, date: earliest.0)
+            }
+            .sorted { ($0.date, $0.komodita) < ($1.date, $1.komodita) }
+    }
+}
+
+/// Main-screen list of the next pickup date for each waste type nearby.
+struct NextCollectionSectionView: View {
+    @EnvironmentObject var viewModel: TrashBinViewModel
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "cs_CZ")
+        formatter.setLocalizedDateFormatFromTemplate("EEEE d. M.")
+        return formatter
+    }()
+
+    private var items: [NextCollectionItem] {
+        NextCollectionAggregator.nextCollections(from: viewModel.collectionSchedules)
+    }
+
+    var body: some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Next Collection")
+                    .font(.headline)
+
+                ForEach(items) { item in
+                    HStack(spacing: 8) {
+                        Rectangle()
+                            .fill(item.color)
+                            .frame(width: 12, height: 12)
+                        Text(item.komodita)
+                        Spacer()
+                        Text(Self.dateFormatter.string(from: item.date))
+                            .foregroundColor(.secondary)
+                    }
+                    .font(.subheadline)
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemBackground))
+            .cornerRadius(12)
+            .padding(.horizontal)
+        }
+    }
 }
 
 /// Pure aggregation logic for the overview bar chart, kept free of SwiftUI/CloudKit
@@ -206,7 +286,7 @@ struct BarChartView: View {
         if bin.properties.isMultikomoditniSber {
             return viewModel.latestReport(for: bin)?.reportedAt
         }
-        return bin.properties.timeSeriesData.last?.date
+        return bin.properties.measuredAt
     }
     
     private var aggregatedBins: [AggregatedFillLevel] {
@@ -291,7 +371,6 @@ struct BarChartView: View {
 struct DetailChartView: View {
     let bin: Feature
     @EnvironmentObject var viewModel: TrashBinViewModel
-    @State private var selectedDataPoint: (date: Date, fillLevel: Int)?
     @State private var reportHistory: [ContainerReport] = []
     @State private var isLoadingReportHistory = false
     @State private var showingReportSheet = false
@@ -318,12 +397,6 @@ struct DetailChartView: View {
     private func formatDate(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "dd.MM HH:mm"
-        return formatter.string(from: date)
-    }
-    
-    private func formatDetailDate(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "dd.MM.yyyy HH:mm"
         return formatter.string(from: date)
     }
     
@@ -367,108 +440,29 @@ struct DetailChartView: View {
         }
     }
     
+    /// Latest sensor reading. There is no trend chart: Golemio's public API only
+    /// exposes the latest measurement (the history endpoint
+    /// `/v2/sortedwastestations/measurements` returns 403 for standard API keys).
     @ViewBuilder
     private var apiFillLevelSection: some View {
-        Text("Fill Level Over Time")
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Text("Fill level:")
+                Text("\(bin.properties.latestFillLevel)%")
+                    .foregroundColor(bin.properties.isCritical ? .red : .primary)
+            }
             .font(.headline)
-            .padding(.top)
-        
-        let timeSeriesData = bin.properties.timeSeriesData
-        
-        Chart {
-            ForEach(timeSeriesData, id: \.date) { dataPoint in
-                LineMark(
-                    x: .value("Time", dataPoint.date),
-                    y: .value("Fill Level", dataPoint.fillLevel)
-                )
-                .foregroundStyle(bin.properties.color)
-                
-                PointMark(
-                    x: .value("Time", dataPoint.date),
-                    y: .value("Fill Level", dataPoint.fillLevel)
-                )
-                .foregroundStyle(bin.properties.color)
-            }
             
-            if let selected = selectedDataPoint {
-                RuleMark(
-                    x: .value("Selected", selected.date)
-                )
-                .foregroundStyle(.gray.opacity(0.3))
-                .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 5]))
-                
-                PointMark(
-                    x: .value("Selected Time", selected.date),
-                    y: .value("Selected Value", selected.fillLevel)
-                )
-                .symbolSize(CGSize(width: 10, height: 10))
-                .foregroundStyle(.primary)
-            }
-        }
-        .chartYScale(domain: 0...100)
-        .chartYAxis {
-            AxisMarks(position: .leading) { value in
-                AxisGridLine()
-                AxisTick()
-                AxisValueLabel {
-                    if let intValue = value.as(Int.self) {
-                        Text("\(intValue)%")
-                    }
-                }
-            }
-        }
-        .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { value in
-                AxisGridLine()
-                AxisTick()
-                AxisValueLabel {
-                    if let date = value.as(Date.self) {
-                        Text(formatDate(date))
-                            .font(.caption)
-                    }
-                }
-            }
-        }
-        .frame(height: 300)
-        .chartOverlay { proxy in
-            GeometryReader { geometry in
-                Rectangle()
-                    .fill(Color.clear)
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { value in
-                                let xPosition = value.location.x
-                                guard let date = proxy.value(atX: xPosition, as: Date.self) else { return }
-                                
-                                // Find the closest data point
-                                if let closestPoint = timeSeriesData.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }) {
-                                    selectedDataPoint = closestPoint
-                                }
-                            }
-                            .onEnded { _ in
-                                selectedDataPoint = nil
-                            }
-                    )
-            }
-        }
-        
-        if let selected = selectedDataPoint {
-            HStack {
+            if let measuredAt = bin.properties.measuredAt {
                 HStack(spacing: 4) {
-                    Text("Date:")
-                    Text(formatDetailDate(selected.date))
+                    Text("Measured:")
+                    Text(Self.reportDateFormatter.string(from: measuredAt))
                 }
-                Spacer()
-                HStack(spacing: 4) {
-                    Text("Fill level:")
-                    Text("\(selected.fillLevel)%")
-                }
+                .font(.caption)
+                .foregroundColor(.secondary)
             }
-            .padding(.top)
-            .foregroundColor(.secondary)
-            .font(.footnote)
         }
+        .padding(.top)
     }
     
     /// Crowd-sourced fill level history for "Multikomoditní sběr" bins, since the city
@@ -678,7 +672,7 @@ struct MultikomoditniSectionView: View {
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(bin.properties.inventarniCislo)
+                                Text(bin.properties.displayName)
                                     .font(.subheadline)
                                 if let report = viewModel.latestReport(for: bin) {
                                     HStack(spacing: 4) {
