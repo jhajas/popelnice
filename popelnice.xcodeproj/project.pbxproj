@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		4B57A7C0000000000000000D /* popelniceWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 4B57A7C00000000000000001 /* popelniceWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		49A58F392DBB8C3F00E02A10 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -21,13 +25,35 @@
 			remoteGlobalIDString = 49A58F232DBB8C3C00E02A10;
 			remoteInfo = popelnice;
 		};
+		4B57A7C0000000000000000F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 49A58F1C2DBB8C3C00E02A10 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4B57A7C00000000000000005;
+			remoteInfo = popelniceWatch;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		4B57A7C0000000000000000C /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				4B57A7C0000000000000000D /* popelniceWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		49A58F242DBB8C3C00E02A10 /* popelnice.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = popelnice.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		49A58F382DBB8C3F00E02A10 /* popelniceTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = popelniceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		49A58F422DBB8C3F00E02A10 /* popelniceUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = popelniceUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		49A58F9A2DBB8C3F00E02A10 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		4B57A7C00000000000000001 /* popelniceWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = popelniceWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -37,6 +63,13 @@
 				Info.plist,
 			);
 			target = 49A58F232DBB8C3C00E02A10 /* popelnice */;
+		};
+		4B57A7C00000000000000004 /* Exceptions for "popelniceWatch" folder in "popelniceWatch" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 4B57A7C00000000000000005 /* popelniceWatch */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -52,6 +85,19 @@
 		49A58F3B2DBB8C3F00E02A10 /* popelniceTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = popelniceTests;
+			sourceTree = "<group>";
+		};
+		4B57A7C00000000000000003 /* popelniceWatch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				4B57A7C00000000000000004 /* Exceptions for "popelniceWatch" folder in "popelniceWatch" target */,
+			);
+			path = popelniceWatch;
+			sourceTree = "<group>";
+		};
+		4B57A7C00000000000000002 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -78,6 +124,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4B57A7C00000000000000007 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -86,6 +139,8 @@
 			children = (
 				49A58F9A2DBB8C3F00E02A10 /* Config.xcconfig */,
 				49A58F262DBB8C3C00E02A10 /* popelnice */,
+				4B57A7C00000000000000002 /* Shared */,
+				4B57A7C00000000000000003 /* popelniceWatch */,
 				49A58F3B2DBB8C3F00E02A10 /* popelniceTests */,
 				49A58F252DBB8C3C00E02A10 /* Products */,
 			);
@@ -97,6 +152,7 @@
 				49A58F242DBB8C3C00E02A10 /* popelnice.app */,
 				49A58F382DBB8C3F00E02A10 /* popelniceTests.xctest */,
 				49A58F422DBB8C3F00E02A10 /* popelniceUITests.xctest */,
+				4B57A7C00000000000000001 /* popelniceWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -111,13 +167,16 @@
 				49A58F202DBB8C3C00E02A10 /* Sources */,
 				49A58F212DBB8C3C00E02A10 /* Frameworks */,
 				49A58F222DBB8C3C00E02A10 /* Resources */,
+				4B57A7C0000000000000000C /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				4B57A7C0000000000000000E /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				49A58F262DBB8C3C00E02A10 /* popelnice */,
+				4B57A7C00000000000000002 /* Shared */,
 			);
 			name = popelnice;
 			packageProductDependencies = (
@@ -169,6 +228,29 @@
 			productReference = 49A58F422DBB8C3F00E02A10 /* popelniceUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		4B57A7C00000000000000005 /* popelniceWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4B57A7C00000000000000009 /* Build configuration list for PBXNativeTarget "popelniceWatch" */;
+			buildPhases = (
+				4B57A7C00000000000000006 /* Sources */,
+				4B57A7C00000000000000007 /* Frameworks */,
+				4B57A7C00000000000000008 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4B57A7C00000000000000003 /* popelniceWatch */,
+				4B57A7C00000000000000002 /* Shared */,
+			);
+			name = popelniceWatch;
+			packageProductDependencies = (
+			);
+			productName = popelniceWatch;
+			productReference = 4B57A7C00000000000000001 /* popelniceWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -190,6 +272,9 @@
 						CreatedOnToolsVersion = 16.2;
 						TestTargetID = 49A58F232DBB8C3C00E02A10;
 					};
+					4B57A7C00000000000000005 = {
+						CreatedOnToolsVersion = 27.2;
+					};
 				};
 			};
 			buildConfigurationList = 49A58F1F2DBB8C3C00E02A10 /* Build configuration list for PBXProject "popelnice" */;
@@ -210,6 +295,7 @@
 				49A58F232DBB8C3C00E02A10 /* popelnice */,
 				49A58F372DBB8C3F00E02A10 /* popelniceTests */,
 				49A58F412DBB8C3F00E02A10 /* popelniceUITests */,
+				4B57A7C00000000000000005 /* popelniceWatch */,
 			);
 		};
 /* End PBXProject section */
@@ -230,6 +316,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		49A58F402DBB8C3F00E02A10 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B57A7C00000000000000008 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -260,6 +353,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4B57A7C00000000000000006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -272,6 +372,11 @@
 			isa = PBXTargetDependency;
 			target = 49A58F232DBB8C3C00E02A10 /* popelnice */;
 			targetProxy = 49A58F432DBB8C3F00E02A10 /* PBXContainerItemProxy */;
+		};
+		4B57A7C0000000000000000E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4B57A7C00000000000000005 /* popelniceWatch */;
+			targetProxy = 4B57A7C0000000000000000F /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -286,7 +391,7 @@
 				CODE_SIGN_ENTITLEMENTS = popelnice/popelnice.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "\"popelnice/Preview Content\"";
 				DEVELOPMENT_TEAM = 2RXVNAM69D;
 				ENABLE_PREVIEWS = YES;
@@ -302,7 +407,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = cz.rakovickymlyn.popelnice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -322,7 +427,7 @@
 				CODE_SIGN_ENTITLEMENTS = popelnice/popelnice.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "\"popelnice/Preview Content\"";
 				DEVELOPMENT_TEAM = 2RXVNAM69D;
 				ENABLE_PREVIEWS = YES;
@@ -338,7 +443,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = cz.rakovickymlyn.popelnice;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -472,11 +577,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 2RXVNAM69D;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = cz.rakovickymlyn.popelniceTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -491,11 +596,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 2RXVNAM69D;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = cz.rakovickymlyn.popelniceTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -509,10 +614,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 2RXVNAM69D;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = cz.rakovickymlyn.popelniceUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -526,16 +631,80 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 2RXVNAM69D;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = cz.rakovickymlyn.popelniceUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = popelnice;
+			};
+			name = Release;
+		};
+		4B57A7C0000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 49A58F9A2DBB8C3F00E02A10 /* Config.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = popelniceWatch/popelniceWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = 2RXVNAM69D;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = popelniceWatch/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Popelnice;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = cz.rakovickymlyn.popelnice;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.2;
+				PRODUCT_BUNDLE_IDENTIFIER = cz.rakovickymlyn.popelnice.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Debug;
+		};
+		4B57A7C0000000000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 49A58F9A2DBB8C3F00E02A10 /* Config.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = popelniceWatch/popelniceWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = 2RXVNAM69D;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = popelniceWatch/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Popelnice;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = cz.rakovickymlyn.popelnice;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.2;
+				PRODUCT_BUNDLE_IDENTIFIER = cz.rakovickymlyn.popelnice.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
 			};
 			name = Release;
 		};
@@ -574,6 +743,15 @@
 			buildConfigurations = (
 				49A58F542DBB8C3F00E02A10 /* Debug */,
 				49A58F552DBB8C3F00E02A10 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4B57A7C00000000000000009 /* Build configuration list for PBXNativeTarget "popelniceWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4B57A7C0000000000000000A /* Debug */,
+				4B57A7C0000000000000000B /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

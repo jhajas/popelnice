@@ -13,13 +13,25 @@ class TrashBinViewModel: ObservableObject {
     @Published var collectionSchedules: [WasteCollectionFeature] = []
     /// Latest crowd-sourced report per multikomoditní bin, keyed by `Feature.id`.
     @Published var reportsByContainerId: [String: ContainerReport] = [:]
-    /// Latest report for each user-added generic (non-API) bin, sorted by "číslo popisné".
+    /// Latest report for each user-added generic (non-API) bin near the selected
+    /// location, sorted by "číslo popisné".
     @Published var genericBins: [ContainerReport] = []
     /// Set when submitting/loading a crowd-sourced report fails.
     @Published var reportError: String?
+    /// Locations the user follows and the one currently shown. Persisted, so the
+    /// app reopens on the location viewed last.
+    @Published private(set) var watched: WatchedLocations
+    /// Every station in the city, loaded when the map picker first needs it.
+    @Published private(set) var stations: [StationSummary] = []
+    @Published private(set) var isLoadingStations = false
+    @Published private(set) var stationsError: String?
+    /// Called after the watched locations or the selection change (syncs the watch).
+    var watchedDidChange: ((WatchedLocations) -> Void)?
     
     // MARK: - Private Properties
-    private var currentCoordinates: CLLocationCoordinate2D
+    /// Identifies the newest `fetchData()`; responses to older ones are ignored,
+    /// so quickly switching locations can't show another location's bins.
+    private var fetchGeneration = 0
     private let locationStorage: LocationStorage
     private let apiService: TrashBinAPIService
     private let reportService: any ContainerReportServicing
@@ -28,7 +40,6 @@ class TrashBinViewModel: ObservableObject {
     private enum Constants {
         static let defaultLatitude = 50.0755
         static let defaultLongitude = 14.4378
-        static let searchRadiusMeters = 50
     }
     
     // MARK: - Initialization
@@ -49,11 +60,7 @@ class TrashBinViewModel: ObservableObject {
         let storage = locationStorage ?? LocationStorage()
         self.locationStorage = storage
         self.reportService = reportService ?? ContainerReportService()
-        self.currentCoordinates = storage.loadCoordinates() ??
-            CLLocationCoordinate2D(
-                latitude: Constants.defaultLatitude,
-                longitude: Constants.defaultLongitude
-            )
+        self.watched = storage.load()
         fetchData()
     }
     
@@ -66,18 +73,23 @@ class TrashBinViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
         
-        let url = apiService.buildURL(for: currentCoordinates, radius: Constants.searchRadiusMeters)
+        fetchGeneration += 1
+        let generation = fetchGeneration
+        let location = watched.selected
+        let url = apiService.buildURL(for: currentCoordinates, radius: WatchedLocation.searchRadiusMeters)
         
         apiService.fetchTrashBins(from: url) { [weak self] result in
             DispatchQueue.main.async {
-                guard let self = self else { return }
+                guard let self = self, generation == self.fetchGeneration else { return }
                 
                 // Update the result data *before* flipping `isLoading`, since
                 // `@Published` notifies subscribers synchronously as soon as a
                 // property changes — observers reacting to `isLoading` becoming
                 // `false` should already see the final `trashBins`/`errorMessage`.
                 switch result {
-                case .success(let response):
+                case .success(let unfiltered):
+                    let shown = location.map { self.resolveStation(of: $0, in: unfiltered) }
+                    let response = shown.map(unfiltered.limited) ?? unfiltered
                     self.collectionSchedules = response.collectionSchedules
                     self.trashBins = response.trashBins
                     self.errorMessage = nil
@@ -134,22 +146,41 @@ class TrashBinViewModel: ObservableObject {
             let latest = Self.latestPerContainer(reports.filter { requested.contains($0.containerIdentifier) })
                 .reduce(into: [String: ContainerReport]()) { result, report in result[report.containerIdentifier] = report }
             await MainActor.run { [weak self] in
-                self?.reportsByContainerId = latest
+                // Ignore a late response for a location the user has since left.
+                guard let self, requested.isSubset(of: self.trashBins.map(\.id)) else { return }
+                self.reportsByContainerId = latest
             }
         }
     }
     
-    /// Refreshes the list of user-added generic (non-API) bins. Runs asynchronously;
-    /// failures are non-critical and don't block the primary UI flow.
+    /// Refreshes the list of user-added generic (non-API) bins near the selected
+    /// location. Runs asynchronously; failures are non-critical and don't block
+    /// the primary UI flow.
     func refreshGenericBins() {
+        let center = currentCoordinates
+        let radius = ContainerReport.genericBinRadiusMeters
         Task { [weak self, reportService] in
-            guard let reports = try? await reportService.fetchGenericReports() else { return }
-            let sorted = Self.latestPerContainer(reports.filter(\.isGeneric))
-                .sorted { ($0.cisloPopisne ?? "") < ($1.cisloPopisne ?? "") }
+            guard let reports = try? await reportService.fetchGenericReports(near: center, radius: radius) else { return }
+            let sorted = Self.genericBins(from: reports, near: center, radius: radius)
             await MainActor.run { [weak self] in
-                self?.genericBins = sorted
+                // Ignore a late response for a location the user has since left.
+                guard let self, self.currentCoordinates.latitude == center.latitude,
+                      self.currentCoordinates.longitude == center.longitude else { return }
+                self.genericBins = sorted
             }
         }
+    }
+
+    /// Latest valid report per generic bin located within `radius` of `center`.
+    /// The distance is checked here too: records in the public database are
+    /// untrusted, and reports saved before locations were recorded have none.
+    static func genericBins(from reports: [ContainerReport], near center: CLLocationCoordinate2D, radius: CLLocationDistance) -> [ContainerReport] {
+        let nearby = reports.filter { report in
+            guard report.isGeneric, let location = report.location else { return false }
+            return location.distance(to: center) <= radius
+        }
+        return latestPerContainer(nearby)
+            .sorted { ($0.cisloPopisne ?? "") < ($1.cisloPopisne ?? "") }
     }
     
     /// Submits a crowd-sourced fill-level report for a "Multikomoditní sběr" bin,
@@ -208,7 +239,8 @@ class TrashBinViewModel: ObservableObject {
             cisloPopisne: cisloPopisne,
             fillLevel: fillLevel,
             reportedAt: Date(),
-            isGeneric: true
+            isGeneric: true,
+            location: GeoPoint(currentCoordinates)
         )
         do {
             try await reportService.submit(report)
@@ -242,262 +274,83 @@ class TrashBinViewModel: ObservableObject {
         selectedBin = nil
     }
     
-    /// Checks if user has configured a custom location
+    // MARK: - Watched locations
+
+    /// Whether the user watches at least one location.
     func hasConfiguredLocation() -> Bool {
-        return locationStorage.hasConfiguredLocation()
+        !watched.all.isEmpty
     }
-    
-    /// Returns the current coordinates being used
-    func getCurrentCoordinates() -> CLLocationCoordinate2D {
-        return currentCoordinates
-    }
-    
-    /// Updates coordinates and fetches new data
-    func updateCoordinates(_ newCoordinates: CLLocationCoordinate2D) {
-        currentCoordinates = newCoordinates
-        locationStorage.saveCoordinates(newCoordinates)
-        fetchData()
-    }
-    
-    /// Resets to default location
-    func resetToDefaultLocation() {
-        let defaultCoords = CLLocationCoordinate2D(
+
+    /// Coordinates of the location on screen (central Prague if there is none).
+    var currentCoordinates: CLLocationCoordinate2D {
+        watched.selected?.coordinate ?? CLLocationCoordinate2D(
             latitude: Constants.defaultLatitude,
             longitude: Constants.defaultLongitude
         )
-        updateCoordinates(defaultCoords)
-    }
-}
-
-// MARK: - Location Storage
-/// Handles persistent storage of user's location preferences
-class LocationStorage {
-    private enum Keys {
-        static let latitude = "saved_latitude"
-        static let longitude = "saved_longitude"
-        static let hasConfigured = "has_configured_location"
-    }
-    
-    private let userDefaults: UserDefaults
-    
-    init(userDefaults: UserDefaults = .standard) {
-        self.userDefaults = userDefaults
-    }
-    
-    func saveCoordinates(_ coordinates: CLLocationCoordinate2D) {
-        userDefaults.set(coordinates.latitude, forKey: Keys.latitude)
-        userDefaults.set(coordinates.longitude, forKey: Keys.longitude)
-        userDefaults.set(true, forKey: Keys.hasConfigured)
-    }
-    
-    func loadCoordinates() -> CLLocationCoordinate2D? {
-        let latitude = userDefaults.double(forKey: Keys.latitude)
-        let longitude = userDefaults.double(forKey: Keys.longitude)
-        
-        // Check if coordinates were previously saved (0.0 is default for doubles)
-        guard latitude != 0.0 || longitude != 0.0 else { return nil }
-        
-        return CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
-    }
-    
-    func hasConfiguredLocation() -> Bool {
-        return userDefaults.bool(forKey: Keys.hasConfigured)
-    }
-    
-    func clearStoredLocation() {
-        userDefaults.removeObject(forKey: Keys.latitude)
-        userDefaults.removeObject(forKey: Keys.longitude)
-        userDefaults.removeObject(forKey: Keys.hasConfigured)
-    }
-}
-
-// MARK: - API Configuration
-/// Reads the Golemio API key injected at build time.
-///
-/// The key is defined in the git-ignored `Secrets.xcconfig` (see
-/// `Secrets.example.xcconfig`), exposed through `Config.xcconfig` as the
-/// `GOLEMIO_API_KEY` build setting and copied into Info.plist as `GolemioAPIKey`.
-enum APIConfiguration {
-    static var golemioAPIKey: String? {
-        key(from: Bundle.main.object(forInfoDictionaryKey: "GolemioAPIKey") as? String)
     }
 
-    /// Normalizes a raw Info.plist value: returns `nil` when empty or when the
-    /// build setting wasn't substituted (no `Secrets.xcconfig`).
-    static func key(from raw: String?) -> String? {
-        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !trimmed.isEmpty,
-              !trimmed.hasPrefix("$(")
-        else { return nil }
-        return trimmed
+    /// Shows another watched location.
+    func selectLocation(id: String) {
+        update { $0.select(id: id) }
     }
-}
 
-// MARK: - API Service
-/// Handles communication with the Golemio open data API
-/// (`GET /v2/sortedwastestations`, docs: https://api.golemio.cz/docs/public-openapi/).
-class TrashBinAPIService {
-    enum API {
-        static let baseURL = "https://api.golemio.cz/v2/sortedwastestations"
-        static let host = "api.golemio.cz"
-        static let accessTokenHeader = "X-Access-Token"
-        static let requestTimeout: TimeInterval = 30
-        static let resourceTimeout: TimeInterval = 60
+    /// Starts watching a location.
+    func watch(_ location: WatchedLocation) {
+        update { $0.add(location) }
     }
-    
-    /// Session used in production. Ephemeral with no URL cache or cookies (so
-    /// authenticated requests/responses aren't persisted to disk) and with a
-    /// delegate that refuses redirects away from `api.golemio.cz`, because
-    /// `URLSession` would otherwise forward the `X-Access-Token` header to the
-    /// redirect target.
-    static let defaultSession: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.urlCache = nil
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        configuration.httpCookieStorage = nil
-        configuration.httpShouldSetCookies = false
-        configuration.timeoutIntervalForRequest = API.requestTimeout
-        configuration.timeoutIntervalForResource = API.resourceTimeout
-        return URLSession(configuration: configuration, delegate: GolemioRedirectGuard(), delegateQueue: nil)
-    }()
-    
-    /// Whether the API key may be sent to `url`: HTTPS to the Golemio API host only.
-    static func isAllowedAPIURL(_ url: URL?) -> Bool {
-        guard let url,
-              url.scheme?.lowercased() == "https",
-              url.host?.lowercased() == API.host,
-              url.port == nil || url.port == 443
-        else { return false }
-        return true
+
+    /// Stops watching a location.
+    func unwatch(id: String) {
+        update { $0.remove(id: id) }
     }
-    
-    private let session: URLSession
-    private let apiKey: String?
-    
-    /// - Parameters:
-    ///   - session: Inject a mock-backed session in tests.
-    ///   - apiKey: Golemio API key; defaults to the key bundled at build time.
-    init(session: URLSession = TrashBinAPIService.defaultSession, apiKey: String? = APIConfiguration.golemioAPIKey) {
-        self.session = session
-        self.apiKey = apiKey
+
+    /// Turns a map point saved by an older app version into the actual stations
+    /// around it (nearest first, as Golemio returns them), which have real names.
+    /// Returns the location to show.
+    private func resolveStation(of location: WatchedLocation, in response: GolemioStationsResponse) -> WatchedLocation {
+        guard location.stationId == nil else { return location }
+        let stations = response.features.compactMap { StationSummary(station: $0)?.watchedLocation }
+        guard let nearest = stations.first else { return location }
+        watched.replace(id: location.id, with: stations)
+        locationStorage.save(watched)
+        watchedDidChange?(watched)
+        refreshGenericBins() // the centre moved, so a pending response is ignored
+        return nearest
     }
-    
-    /// Builds the request URL for stations within `radius` meters of `coordinates`,
-    /// sorted by distance. Golemio expects `latlng` as "latitude,longitude".
-    func buildURL(for coordinates: CLLocationCoordinate2D, radius: Int) -> String {
-        var components = URLComponents(string: API.baseURL)!
-        components.queryItems = [
-            URLQueryItem(name: "latlng", value: "\(coordinates.latitude),\(coordinates.longitude)"),
-            URLQueryItem(name: "range", value: String(radius))
-        ]
-        return components.url?.absoluteString ?? API.baseURL
+
+    /// Applies a change, persists it, and reloads if another location is now shown.
+    private func update(_ change: (inout WatchedLocations) -> Void) {
+        var updated = watched
+        change(&updated)
+        guard updated != watched else { return }
+        let isLocationChanged = updated.selected?.id != watched.selected?.id
+        watched = updated
+        locationStorage.save(updated)
+        watchedDidChange?(updated)
+
+        guard isLocationChanged else { return }
+        // Data of the previous location must not linger while the new one loads.
+        selectedBin = nil
+        trashBins = []
+        collectionSchedules = []
+        reportsByContainerId = [:]
+        genericBins = []
+        fetchData()
     }
-    
-    /// Fetches waste stations (with per-container fill levels and pickup schedule).
-    func fetchTrashBins(from urlString: String, completion: @escaping (Result<GolemioStationsResponse, Error>) -> Void) {
-        performRequest(urlString: urlString, decodingType: GolemioStationsResponse.self, completion: completion)
-    }
-    
-    /// Shared request + decode logic. Adds the `X-Access-Token` header and maps
-    /// HTTP/auth failures to `APIError`.
-    private func performRequest<T: Decodable>(
-        urlString: String,
-        decodingType: T.Type,
-        completion: @escaping (Result<T, Error>) -> Void
-    ) {
-        // Never attach the API key to anything but HTTPS requests to Golemio.
-        guard let url = URL(string: urlString), Self.isAllowedAPIURL(url) else {
-            completion(.failure(APIError.invalidURL))
-            return
+
+    // MARK: - Station catalog
+
+    /// Loads all stations for the map picker, once per app launch.
+    @MainActor
+    func loadStations() async {
+        guard stations.isEmpty, !isLoadingStations else { return }
+        isLoadingStations = true
+        stationsError = nil
+        do {
+            stations = try await apiService.fetchAllStations()
+        } catch {
+            stationsError = error.localizedDescription
         }
-        guard let apiKey, !apiKey.isEmpty else {
-            completion(.failure(APIError.missingAPIKey))
-            return
-        }
-        
-        var request = URLRequest(url: url, timeoutInterval: API.requestTimeout)
-        request.setValue(apiKey, forHTTPHeaderField: API.accessTokenHeader)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        
-        session.dataTask(with: request) { data, response, error in
-            if let error = error {
-                completion(.failure(APIError.networkError(error)))
-                return
-            }
-            
-            guard let data = data else {
-                completion(.failure(APIError.noData))
-                return
-            }
-            
-            if let httpResponse = response as? HTTPURLResponse, !(200...299).contains(httpResponse.statusCode) {
-                if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
-                    completion(.failure(APIError.unauthorized))
-                } else {
-                    // The body is kept for debugging only; `errorDescription` never
-                    // shows it to the user.
-                    let body = String(data: data.prefix(500), encoding: .utf8) ?? ""
-                    completion(.failure(APIError.serverError(statusCode: httpResponse.statusCode, message: body)))
-                }
-                return
-            }
-            
-            do {
-                let decoded = try JSONDecoder().decode(decodingType, from: data)
-                completion(.success(decoded))
-            } catch {
-                completion(.failure(APIError.decodingError(error)))
-            }
-        }.resume()
-    }
-}
-
-// MARK: - Redirect guard
-/// Refuses HTTP redirects to anything other than HTTPS `api.golemio.cz`, so the
-/// `X-Access-Token` header (which `URLSession` copies onto redirected requests)
-/// can't leak to another host. A refused redirect surfaces as a non-2xx
-/// `APIError.serverError`.
-final class GolemioRedirectGuard: NSObject, URLSessionTaskDelegate {
-    func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest,
-        completionHandler: @escaping (URLRequest?) -> Void
-    ) {
-        completionHandler(TrashBinAPIService.isAllowedAPIURL(request.url) ? request : nil)
-    }
-}
-
-// MARK: - API Errors
-enum APIError: LocalizedError {
-    case invalidURL
-    case noData
-    case networkError(Error)
-    case decodingError(Error)
-    case serverError(statusCode: Int, message: String)
-    case missingAPIKey
-    case unauthorized
-    
-    var errorDescription: String? {
-        switch self {
-        case .invalidURL:
-            return String(localized: "Invalid URL configuration")
-        case .noData:
-            return String(localized: "No data received from server")
-        case .networkError(let error):
-            return String(localized: "Network error:") + " " + error.localizedDescription
-        case .decodingError(let error):
-            return String(localized: "Failed to parse data:") + " " + error.localizedDescription
-        case .serverError(let statusCode, _):
-            if statusCode > 0 {
-                return String(localized: "Server returned an error") + " (\(statusCode))"
-            }
-            return String(localized: "Server returned an unexpected response")
-        case .missingAPIKey:
-            return String(localized: "Golemio API key is not configured")
-        case .unauthorized:
-            return String(localized: "Golemio API key was rejected")
-        }
+        isLoadingStations = false
     }
 }

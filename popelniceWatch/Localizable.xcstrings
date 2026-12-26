@@ -1,0 +1,366 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "A little": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trochu"
+          }
+        }
+      }
+    },
+    "Allow location access in Settings, or pick a location in the iPhone app.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Povolte přístup k poloze v Nastavení, nebo vyberte místo v aplikaci na iPhonu."
+          }
+        }
+      }
+    },
+    "Almost full": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skoro plný"
+          }
+        }
+      }
+    },
+    "Check your internet connection and try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkontrolujte připojení k internetu a zkuste to znovu."
+          }
+        }
+      }
+    },
+    "Empty": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prázdný"
+          }
+        }
+      }
+    },
+    "Enter a valid building registration number (digits and letters, max. 16 characters).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zadejte platné číslo popisné (číslice a písmena, max. 16 znaků)."
+          }
+        }
+      }
+    },
+    "Failed to load reports:": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepodařilo se načíst hlášení:"
+          }
+        }
+      }
+    },
+    "Failed to parse data:": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepodařilo se zpracovat data:"
+          }
+        }
+      }
+    },
+    "Failed to save report:": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepodařilo se uložit hlášení:"
+          }
+        }
+      }
+    },
+    "Fill level must be between 0 and 100.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naplněnost musí být mezi 0 a 100."
+          }
+        }
+      }
+    },
+    "Full": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plný"
+          }
+        }
+      }
+    },
+    "Golemio API key is not configured": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chybí API klíč pro Golemio"
+          }
+        }
+      }
+    },
+    "Golemio API key was rejected": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Golemio odmítl API klíč"
+          }
+        }
+      }
+    },
+    "Half": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Napůl"
+          }
+        }
+      }
+    },
+    "Here": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tady"
+          }
+        }
+      }
+    },
+    "How full is it?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jak je plný?"
+          }
+        }
+      }
+    },
+    "Invalid URL configuration": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neplatná konfigurace URL"
+          }
+        }
+      }
+    },
+    "Network error:": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chyba sítě:"
+          }
+        }
+      }
+    },
+    "No containers found nearby.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V okolí nejsou žádné kontejnery."
+          }
+        }
+      }
+    },
+    "No data received from server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ze serveru nebyla přijata žádná data"
+          }
+        }
+      }
+    },
+    "No reports yet": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatím bez hlášení"
+          }
+        }
+      }
+    },
+    "No sensor": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez senzoru"
+          }
+        }
+      }
+    },
+    "Other containers": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ostatní kontejnery"
+          }
+        }
+      }
+    },
+    "Plastic – tap to report": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plast – klepnutím nahlásíte"
+          }
+        }
+      }
+    },
+    "Please try again later.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkuste to prosím později."
+          }
+        }
+      }
+    },
+    "Refresh": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit"
+          }
+        }
+      }
+    },
+    "Reported by users": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahlášeno uživateli"
+          }
+        }
+      }
+    },
+    "Server returned an error": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server vrátil chybu"
+          }
+        }
+      }
+    },
+    "Server returned an unexpected response": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server vrátil neočekávanou odpověď"
+          }
+        }
+      }
+    },
+    "Sign in to iCloud to share a report with other users.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro sdílení hlášení s ostatními uživateli se přihlaste do iCloud."
+          }
+        }
+      }
+    },
+    "Unknown": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neznámé"
+          }
+        }
+      }
+    },
+    "today": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dnes"
+          }
+        }
+      }
+    },
+    "tomorrow": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zítra"
+          }
+        }
+      }
+    },
+    "Saved location": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložené místo"
+          }
+        }
+      }
+    },
+    "Choose Location": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vybrat místo"
+          }
+        }
+      }
+    },
+    "Add locations in the iPhone app.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Místa přidáte v aplikaci na iPhonu."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

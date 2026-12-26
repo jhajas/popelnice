@@ -226,13 +226,15 @@ final class SecurityTests: XCTestCase {
     func testInvalidReportsFromPublicDatabaseAreIgnored() async {
         let service = MockContainerReportService()
         let now = Date()
+        // The view model's default location (fresh `MockUserDefaults`).
+        let here = GeoPoint(latitude: 50.0755, longitude: 14.4378)
         service.reports = [
             // Valid.
-            ContainerReport(id: "a", containerIdentifier: "generic:1", cisloPopisne: "1", fillLevel: 30, reportedAt: now.addingTimeInterval(-60), isGeneric: true),
+            ContainerReport(id: "a", containerIdentifier: "generic:1", cisloPopisne: "1", fillLevel: 30, reportedAt: now.addingTimeInterval(-60), isGeneric: true, location: here),
             // Future-dated report trying to stay "latest" forever.
-            ContainerReport(id: "b", containerIdentifier: "generic:1", cisloPopisne: "1", fillLevel: 100, reportedAt: now.addingTimeInterval(365 * 24 * 3600), isGeneric: true),
+            ContainerReport(id: "b", containerIdentifier: "generic:1", cisloPopisne: "1", fillLevel: 100, reportedAt: now.addingTimeInterval(365 * 24 * 3600), isGeneric: true, location: here),
             // Out-of-range fill level.
-            ContainerReport(id: "c", containerIdentifier: "generic:2", cisloPopisne: "2", fillLevel: 9999, reportedAt: now, isGeneric: true),
+            ContainerReport(id: "c", containerIdentifier: "generic:2", cisloPopisne: "2", fillLevel: 9999, reportedAt: now, isGeneric: true, location: here),
         ]
         let viewModel = makeViewModel(reportService: service)
 
