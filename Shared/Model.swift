@@ -29,13 +29,20 @@ struct GolemioStationProperties: Decodable {
     let stationNumber: String?
     let district: String?
     let isMonitored: Bool?
+    let accessibility: GolemioAccessibility?
     let containers: [GolemioContainer]
 
     enum CodingKeys: String, CodingKey {
-        case id, name, district, containers
+        case id, name, district, containers, accessibility
         case stationNumber = "station_number"
         case isMonitored = "is_monitored"
     }
+}
+
+/// Who may use the station: 1 "volně" (public), 2 "obyvatelům domu" (residents).
+struct GolemioAccessibility: Decodable {
+    static let residentsOnlyId = 2
+    let id: Int
 }
 
 struct GolemioContainer: Decodable {
@@ -131,6 +138,7 @@ extension GolemioStationProperties {
         stationNumber = try container.decodeIfPresent(String.self, forKey: .stationNumber)
         district = try container.decodeIfPresent(String.self, forKey: .district)
         isMonitored = try container.decodeIfPresent(Bool.self, forKey: .isMonitored)
+        accessibility = try? container.decodeIfPresent(GolemioAccessibility.self, forKey: .accessibility)
         containers = (try container.decodeIfPresent([LossyElement<GolemioContainer>].self, forKey: .containers) ?? [])
             .compactMap(\.value)
     }

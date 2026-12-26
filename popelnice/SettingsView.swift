@@ -1,283 +1,176 @@
 import SwiftUI
 import MapKit
 
+/// Lets the user choose which waste stations to watch, from a map of all of them.
+/// Changes apply immediately.
 struct SettingsView: View {
     @EnvironmentObject var viewModel: TrashBinViewModel
     @Environment(\.dismiss) private var dismiss
-    
-    @State private var region: MKCoordinateRegion = {
-        let center = CLLocationCoordinate2D(latitude: 50.008806, longitude: 14.430389)
-        let span = MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
-        return MKCoordinateRegion(center: center, span: span)
-    }()
-    
-    @State private var selectedCoordinate: CLLocationCoordinate2D?
-    @State private var showingAlert = false
-    @State private var alertMessage = ""
     @StateObject private var locationManager = LocationManagerViewModel()
-    @State private var userLocation: CLLocationCoordinate2D?
-    
+    @State private var focus = MapFocus(
+        coordinate: CLLocationCoordinate2D(latitude: 50.0755, longitude: 14.4378),
+        spanDegrees: 0.15
+    )
+    @State private var selectedStations: [StationSummary] = []
+    /// Set when the user asks for their position before it is known.
+    @State private var isWaitingForLocation = false
+
+    private static let closeSpan = 0.006
+
     var body: some View {
-        NavigationView {
-            GeometryReader { outerGeometry in
-                VStack(spacing: 16) {
-                    headerSection
-                    mapViewSection(availableHeight: outerGeometry.size.height)
-                    buttonSection
-                    Spacer()
+        NavigationStack {
+            GeometryReader { geometry in
+                VStack(spacing: 0) {
+                    map.frame(height: geometry.size.height * 0.55)
+                    legend
+                    stationList
                 }
-                .padding(.vertical)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .navigationTitle("Settings")
+            .navigationTitle("Watched Locations")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Close") {
-                        dismiss()
-                    }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
                 }
             }
         }
-        .navigationViewStyle(.stack)
-        .alert("Information", isPresented: $showingAlert) {
-            Button("OK") { }
-        } message: {
-            Text(alertMessage)
-        }
+        .task { await viewModel.loadStations() }
         .onAppear {
-            loadCurrentLocation()
-        }
-        .onReceive(locationManager.$currentLocation) { newLocation in
-            if let location = newLocation {
-                userLocation = location
-                if selectedCoordinate == nil && !viewModel.hasConfiguredLocation() {
-                    selectedCoordinate = location
-                    withAnimation {
-                        region.center = location
-                    }
-                }
-            }
-        }
-    }
-    
-    private var headerSection: some View {
-        VStack(spacing: 8) {
-            Text("Choose a Location on the Map")
-                .font(.headline)
-                .padding(.horizontal)
-            
-            Text("Tap the map to select a new location for tracking trash bins")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal)
-        }
-    }
-    
-    private func mapViewSection(availableHeight: CGFloat) -> some View {
-        ZStack {
-            GeometryReader { geometry in
-                mapContent(geometry: geometry)
-            }
-            mapControlsOverlay
-        }
-        .frame(height: max(availableHeight * 0.55, 250))
-        .padding(.horizontal)
-    }
-    
-    private func mapContent(geometry: GeometryProxy) -> some View {
-        Map(coordinateRegion: $region, interactionModes: [.pan, .zoom], showsUserLocation: true, annotationItems: selectedCoordinate != nil ? [MapAnnotationItem(coordinate: selectedCoordinate!)] : []) { annotation in
-            MapPin(coordinate: annotation.coordinate, tint: .red)
-        }
-        .frame(width: geometry.size.width, height: geometry.size.height)
-        .cornerRadius(12)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.gray.opacity(0.3), lineWidth: 1)
-        )
-        .simultaneousGesture(
-            TapGesture()
-                .onEnded { _ in
-                    // Handled by DragGesture
-                }
-        )
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onEnded { value in
-                    if abs(value.translation.width) < 5 && abs(value.translation.height) < 5 {
-                        handleMapTap(location: value.location, geometry: geometry)
-                    }
-                }
-        )
-    }
-    
-    private var mapControlsOverlay: some View {
-        VStack {
-            HStack {
-                Spacer()
-                VStack(spacing: 8) {
-                    currentLocationButton
-                    if selectedCoordinate != nil {
-                        zoomToSelectionButton
-                    }
-                    zoomInButton
-                    zoomOutButton
-                }
-                .padding(.trailing, 16)
-            }
-            Spacer()
-        }
-        .padding(.top, 16)
-    }
-    
-    private var currentLocationButton: some View {
-        Button(action: {
-            if let userLocation = locationManager.currentLocation {
-                withAnimation(.easeInOut(duration: 1.0)) {
-                    region.center = userLocation
-                    region.span = MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005)
-                }
+            if let current = viewModel.watched.selected {
+                show(current.coordinate)
             } else {
+                isWaitingForLocation = true
+            }
+        }
+        .onReceive(locationManager.$currentLocation) { location in
+            guard isWaitingForLocation, let location else { return }
+            isWaitingForLocation = false
+            show(location)
+        }
+    }
+
+    private func show(_ coordinate: CLLocationCoordinate2D) {
+        focus = MapFocus(coordinate: coordinate, spanDegrees: Self.closeSpan)
+    }
+
+    // MARK: Map
+
+    private var map: some View {
+        StationMapView(
+            stations: viewModel.stations,
+            watched: viewModel.watched.all,
+            focus: focus,
+            onSelect: { selectedStations = $0 }
+        )
+        .overlay(alignment: .topTrailing) { currentLocationButton.padding() }
+        .overlay(alignment: .top) { loadingStatus.padding() }
+    }
+
+    private var currentLocationButton: some View {
+        Button {
+            if let location = locationManager.currentLocation {
+                show(location)
+            } else {
+                isWaitingForLocation = true
                 locationManager.requestLocation()
             }
-        }) {
+        } label: {
             Image(systemName: "location.fill")
-                .foregroundColor(.blue)
-                .font(.title2)
+                .font(.title3)
                 .padding(10)
-                .background(Color.white)
-                .clipShape(Circle())
-                .shadow(radius: 3)
+                .background(.regularMaterial, in: Circle())
+        }
+        .accessibilityLabel(Text("Show My Location"))
+    }
+
+    @ViewBuilder
+    private var loadingStatus: some View {
+        if viewModel.isLoadingStations {
+            ProgressView("Loading stations...")
+                .padding(10)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        } else if let error = viewModel.stationsError {
+            VStack(spacing: 6) {
+                Text(error).font(.caption).multilineTextAlignment(.center)
+                Button("Retry") { Task { await viewModel.loadStations() } }
+            }
+            .padding(10)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 48)
         }
     }
-    
-    private var zoomInButton: some View {
-        Button(action: {
-            withAnimation(.easeInOut(duration: 0.3)) {
-                let newLatDelta = max(region.span.latitudeDelta * 0.5, 0.001)
-                let newLngDelta = max(region.span.longitudeDelta * 0.5, 0.001)
-                region.span = MKCoordinateSpan(
-                    latitudeDelta: newLatDelta,
-                    longitudeDelta: newLngDelta
-                )
-            }
-        }) {
-            Image(systemName: "plus")
-                .foregroundColor(.blue)
-                .font(.title2)
-                .padding(10)
-                .background(Color.white)
-                .clipShape(Circle())
-                .shadow(radius: 3)
+
+    private var legend: some View {
+        HStack(spacing: 12) {
+            Label("With sensor", systemImage: "circle.fill").foregroundStyle(.green)
+            Label("Without sensor", systemImage: "circle.fill").foregroundStyle(.gray)
+            Label("Residents only", systemImage: "house.fill").foregroundStyle(.secondary)
         }
-    }
-    
-    private var zoomOutButton: some View {
-        Button(action: {
-            withAnimation(.easeInOut(duration: 0.3)) {
-                let newLatDelta = min(region.span.latitudeDelta * 2.0, 1.0)
-                let newLngDelta = min(region.span.longitudeDelta * 2.0, 1.0)
-                region.span = MKCoordinateSpan(
-                    latitudeDelta: newLatDelta,
-                    longitudeDelta: newLngDelta
-                )
-            }
-        }) {
-            Image(systemName: "minus")
-                .foregroundColor(.blue)
-                .font(.title2)
-                .padding(10)
-                .background(Color.white)
-                .clipShape(Circle())
-                .shadow(radius: 3)
-        }
-    }
-    
-    private var zoomToSelectionButton: some View {
-        Button(action: {
-            if let coordinate = selectedCoordinate {
-                withAnimation(.easeInOut(duration: 1.0)) {
-                    region.center = coordinate
-                    region.span = MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005)
-                }
-            }
-        }) {
-            Image(systemName: "scope")
-                .foregroundColor(.red)
-                .font(.title2)
-                .padding(10)
-                .background(Color.white)
-                .clipShape(Circle())
-                .shadow(radius: 3)
-        }
-    }
-    
-    private var buttonSection: some View {
-        HStack(spacing: 16) {
-            Button("Cancel") {
-                dismiss()
-            }
-            .foregroundColor(.red)
-            .padding()
-            .frame(maxWidth: .infinity)
-            .background(Color.red.opacity(0.1))
-            .cornerRadius(10)
-            
-            Button("Save") {
-                saveLocation()
-            }
-            .disabled(selectedCoordinate == nil)
-            .foregroundColor(selectedCoordinate == nil ? .gray : .white)
-            .padding()
-            .frame(maxWidth: .infinity)
-            .background(selectedCoordinate == nil ? Color.gray.opacity(0.3) : Color.blue)
-            .cornerRadius(10)
-        }
+        .font(.caption2)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .padding(.vertical, 6)
         .padding(.horizontal)
     }
-    
-    private func handleMapTap(location: CGPoint, geometry: GeometryProxy) {
-        let normalizedX = location.x / geometry.size.width
-        let normalizedY = location.y / geometry.size.height
-        
-        let deltaLat = region.span.latitudeDelta
-        let deltaLng = region.span.longitudeDelta
-        
-        let newLatitude = region.center.latitude - (normalizedY - 0.5) * deltaLat
-        let newLongitude = region.center.longitude + (normalizedX - 0.5) * deltaLng
-        
-        selectedCoordinate = CLLocationCoordinate2D(
-            latitude: newLatitude,
-            longitude: newLongitude
-        )
-    }
-    
-    private func loadCurrentLocation() {
-        let currentCoords = viewModel.getCurrentCoordinates()
-        selectedCoordinate = currentCoords
-        region.center = currentCoords
-        
-        if !viewModel.hasConfiguredLocation() {
-            locationManager.requestLocation()
-        }
-    }
-    
-    private func saveLocation() {
-        guard let coordinate = selectedCoordinate else { return }
-        
-        viewModel.updateCoordinates(coordinate)
-        
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            dismiss()
-        }
-    }
-}
 
-// Helper struct for map annotations
-struct MapAnnotationItem: Identifiable {
-    let id = UUID()
-    let coordinate: CLLocationCoordinate2D
+    // MARK: List
+
+    private var stationList: some View {
+        List {
+            if !selectedStations.isEmpty {
+                Section("Selected on the Map") {
+                    ForEach(selectedStations) { stationRow($0) }
+                }
+            }
+            Section("Watched Locations") {
+                if viewModel.watched.all.isEmpty {
+                    Text("Tap a station on the map to start watching it.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(viewModel.watched.all) { location in
+                    Button {
+                        show(location.coordinate)
+                    } label: {
+                        Label(location.displayName, systemImage: "star.fill")
+                    }
+                    .swipeActions {
+                        Button("Remove", role: .destructive) { viewModel.unwatch(id: location.id) }
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+    }
+
+    private func stationRow(_ station: StationSummary) -> some View {
+        let location = station.watchedLocation
+        let isWatched = viewModel.watched.contains(id: location.id)
+        return HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(location.displayName).font(.headline)
+                Text(station.wasteTypes.joined(separator: ", "))
+                    .font(.caption)
+                HStack(spacing: 4) {
+                    station.hasSensor ? Text("With sensor") : Text("Without sensor")
+                    if station.isResidentsOnly {
+                        Text(verbatim: "·")
+                        Text("Residents only")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if isWatched {
+                Button("Stop Watching") { viewModel.unwatch(id: location.id) }
+                    .buttonStyle(.bordered)
+            } else {
+                Button("Watch") { viewModel.watch(location) }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+    }
 }
 
 // Location Manager as ObservableObject

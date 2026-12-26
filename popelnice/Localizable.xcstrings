@@ -85,16 +85,6 @@
         }
       }
     },
-    "Choose a Location on the Map" : {
-      "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vyberte lokaci na mapě"
-          }
-        }
-      }
-    },
     "Choose Location" : {
       "localizations" : {
         "cs" : {
@@ -567,16 +557,6 @@
         }
       }
     },
-    "Settings" : {
-      "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nastavení"
-          }
-        }
-      }
-    },
     "Sign in to iCloud to share a report with other users." : {
       "localizations" : {
         "cs" : {
@@ -593,16 +573,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kliknutím na položku zobrazíte detail:"
-          }
-        }
-      }
-    },
-    "Tap the map to select a new location for tracking trash bins" : {
-      "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kliknutím na mapu vyberte novou lokaci pro sledování popelnic"
           }
         }
       }
@@ -727,6 +697,166 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vítejte!"
+          }
+        }
+      }
+    },
+    "Saved location" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uložené místo"
+          }
+        }
+      }
+    },
+    "Watched Locations" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sledovaná místa"
+          }
+        }
+      }
+    },
+    "Done" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hotovo"
+          }
+        }
+      }
+    },
+    "Show My Location" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zobrazit moji polohu"
+          }
+        }
+      }
+    },
+    "Loading stations..." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Načítání stanovišť…"
+          }
+        }
+      }
+    },
+    "With sensor" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se senzorem"
+          }
+        }
+      }
+    },
+    "Without sensor" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bez senzoru"
+          }
+        }
+      }
+    },
+    "Residents only" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jen pro obyvatele domu"
+          }
+        }
+      }
+    },
+    "Selected on the Map" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vybráno na mapě"
+          }
+        }
+      }
+    },
+    "Tap a station on the map to start watching it." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klepnutím na stanoviště na mapě ho začnete sledovat."
+          }
+        }
+      }
+    },
+    "Remove" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odebrat"
+          }
+        }
+      }
+    },
+    "Watch" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sledovat"
+          }
+        }
+      }
+    },
+    "Stop Watching" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Přestat sledovat"
+          }
+        }
+      }
+    },
+    "Add Location" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Přidat místo"
+          }
+        }
+      }
+    },
+    "Retry" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zkusit znovu"
+          }
+        }
+      }
+    },
+    "The containers here have no fill level sensor." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zdejší kontejnery nemají senzor naplněnosti."
           }
         }
       }

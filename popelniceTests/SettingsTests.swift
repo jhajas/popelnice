@@ -7,12 +7,10 @@ import Combine
 // MARK: - Settings View Tests
 final class SettingsViewTests: XCTestCase {
     var viewModel: TrashBinViewModel!
-    var mockLocationStorage: MockLocationStorage!
     var mockAPIService: MockTrashBinAPIService!
     
     override func setUp() {
         super.setUp()
-        mockLocationStorage = MockLocationStorage()
         mockAPIService = MockTrashBinAPIService()
         // Use an isolated in-memory LocationStorage so tests never read/write the
         // real UserDefaults.standard (which would leak state across test runs).
@@ -25,54 +23,8 @@ final class SettingsViewTests: XCTestCase {
     
     override func tearDown() {
         viewModel = nil
-        mockLocationStorage = nil
         mockAPIService = nil
         super.tearDown()
-    }
-    
-    // MARK: - Location Storage Tests
-    
-    func testLocationStorageSavesCoordinates() {
-        // Given
-        let storage = LocationStorage(userDefaults: MockUserDefaults())
-        let testCoordinate = CLLocationCoordinate2D(latitude: 50.123, longitude: 14.456)
-        
-        // When
-        storage.saveCoordinates(testCoordinate)
-        
-        // Then
-        let loaded = storage.loadCoordinates()
-        XCTAssertNotNil(loaded)
-        XCTAssertEqual(loaded?.latitude ?? 0, 50.123, accuracy: 0.001)
-        XCTAssertEqual(loaded?.longitude ?? 0, 14.456, accuracy: 0.001)
-        XCTAssertTrue(storage.hasConfiguredLocation())
-    }
-    
-    func testLocationStorageReturnsNilForUnsavedCoordinates() {
-        // Given
-        let storage = LocationStorage(userDefaults: MockUserDefaults())
-        
-        // When
-        let loaded = storage.loadCoordinates()
-        
-        // Then
-        XCTAssertNil(loaded)
-        XCTAssertFalse(storage.hasConfiguredLocation())
-    }
-    
-    func testLocationStorageClearsStoredData() {
-        // Given
-        let mockDefaults = MockUserDefaults()
-        let storage = LocationStorage(userDefaults: mockDefaults)
-        let testCoordinate = CLLocationCoordinate2D(latitude: 50.123, longitude: 14.456)
-        storage.saveCoordinates(testCoordinate)
-        
-        // When
-        storage.clearStoredLocation()
-        
-        // Then
-        XCTAssertNil(storage.loadCoordinates())
-        XCTAssertFalse(storage.hasConfiguredLocation())
     }
     
     // MARK: - ViewModel Location Management Tests
@@ -86,54 +38,11 @@ final class SettingsViewTests: XCTestCase {
         )
         
         // When
-        let coordinates = viewModel.getCurrentCoordinates()
+        let coordinates = viewModel.currentCoordinates
         
         // Then
         XCTAssertEqual(coordinates.latitude, 50.0755, accuracy: 0.001)
         XCTAssertEqual(coordinates.longitude, 14.4378, accuracy: 0.001)
-    }
-    
-    func testViewModelUpdatesCoordinatesAndFetchesData() {
-        // Given
-        let expectation = XCTestExpectation(description: "Data fetched after coordinate update")
-        mockAPIService.mockResponse = createMockResponse()
-        
-        // When
-        viewModel.updateCoordinates(CLLocationCoordinate2D(latitude: 50.100, longitude: 14.500))
-        
-        // Then
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            XCTAssertEqual(self.viewModel.getCurrentCoordinates().latitude, 50.100, accuracy: 0.001)
-            XCTAssertEqual(self.viewModel.getCurrentCoordinates().longitude, 14.500, accuracy: 0.001)
-            XCTAssertTrue(self.mockAPIService.fetchWasCalled)
-            expectation.fulfill()
-        }
-        
-        wait(for: [expectation], timeout: 1.0)
-    }
-    
-    func testViewModelResetsToDefaultLocation() {
-        // Given
-        viewModel.updateCoordinates(CLLocationCoordinate2D(latitude: 49.000, longitude: 13.000))
-        
-        // When
-        viewModel.resetToDefaultLocation()
-        
-        // Then
-        let coordinates = viewModel.getCurrentCoordinates()
-        XCTAssertEqual(coordinates.latitude, 50.0755, accuracy: 0.001)
-        XCTAssertEqual(coordinates.longitude, 14.4378, accuracy: 0.001)
-    }
-    
-    func testViewModelDetectsConfiguredLocation() {
-        // Given
-        XCTAssertFalse(viewModel.hasConfiguredLocation())
-        
-        // When
-        viewModel.updateCoordinates(CLLocationCoordinate2D(latitude: 50.100, longitude: 14.500))
-        
-        // Then
-        XCTAssertTrue(viewModel.hasConfiguredLocation())
     }
     
     // MARK: - API Service Tests
@@ -227,26 +136,6 @@ final class SettingsViewTests: XCTestCase {
         wait(for: [expectation], timeout: 1.0)
     }
     
-    // MARK: - Map Interaction Tests
-    
-    func testMapTapUpdatesSelectedCoordinate() {
-        // This would typically be a UI test, but we can test the coordinate calculation logic
-        let region = MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: 50.0, longitude: 14.0),
-            span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
-        )
-        
-        // Simulate tap at center (normalized 0.5, 0.5)
-        let normalizedX = 0.5
-        let normalizedY = 0.5
-        
-        let expectedLat = region.center.latitude - (normalizedY - 0.5) * region.span.latitudeDelta
-        let expectedLng = region.center.longitude + (normalizedX - 0.5) * region.span.longitudeDelta
-        
-        XCTAssertEqual(expectedLat, 50.0, accuracy: 0.001)
-        XCTAssertEqual(expectedLng, 14.0, accuracy: 0.001)
-    }
-    
     // MARK: - Location Manager Tests
     
     func testLocationManagerInitialization() {
@@ -302,29 +191,6 @@ final class SettingsViewTests: XCTestCase {
 
 // MARK: - Mock Objects
 
-class MockLocationStorage {
-    private var storedCoordinates: CLLocationCoordinate2D?
-    private var hasConfigured = false
-    
-    func saveCoordinates(_ coordinates: CLLocationCoordinate2D) {
-        storedCoordinates = coordinates
-        hasConfigured = true
-    }
-    
-    func loadCoordinates() -> CLLocationCoordinate2D? {
-        return storedCoordinates
-    }
-    
-    func hasConfiguredLocation() -> Bool {
-        return hasConfigured
-    }
-    
-    func clearStoredLocation() {
-        storedCoordinates = nil
-        hasConfigured = false
-    }
-}
-
 class MockUserDefaults: UserDefaults {
     private var storage: [String: Any] = [:]
     
@@ -338,6 +204,10 @@ class MockUserDefaults: UserDefaults {
     
     override func bool(forKey defaultName: String) -> Bool {
         return storage[defaultName] as? Bool ?? false
+    }
+    
+    override func data(forKey defaultName: String) -> Data? {
+        return storage[defaultName] as? Data
     }
     
     override func removeObject(forKey defaultName: String) {
@@ -385,7 +255,9 @@ final class MockContainerReportService: ContainerReportServicing {
         reports.filter { containerIdentifiers.contains($0.containerIdentifier) }
     }
 
-    func fetchGenericReports() async throws -> [ContainerReport] {
+    func fetchGenericReports(near coordinates: CLLocationCoordinate2D, radius: CLLocationDistance) async throws -> [ContainerReport] {
+        // Deliberately unfiltered by distance, so tests prove the view model
+        // filters too (the real server-side filter can't be trusted alone).
         reports.filter(\.isGeneric)
     }
 }

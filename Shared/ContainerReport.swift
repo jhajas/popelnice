@@ -1,5 +1,6 @@
 import Foundation
 import CloudKit
+import CoreLocation
 
 /// A single crowd-sourced fill-level report shared between all users of the app via
 /// CloudKit's public database.
@@ -25,6 +26,10 @@ struct ContainerReport: Identifiable, Equatable {
     let reportedAt: Date
     /// Whether this report is for a generic (non-API) bin rather than a multikomoditní one.
     let isGeneric: Bool
+    /// Where the bin is. Required for generic bins: "číslo popisné" is only
+    /// unique within a cadastral area, so the location is what ties a report
+    /// to the right building and lets the app show only nearby bins.
+    var location: GeoPoint? = nil
 
     /// Builds the stable `containerIdentifier` used for a generic bin with the given
     /// "číslo popisné".
@@ -33,6 +38,37 @@ struct ContainerReport: Identifiable, Equatable {
     }
 
     static let genericPrefix = "generic:"
+
+    /// Generic bins are shown when they were reported within this distance of
+    /// the location selected in the app.
+    static let genericBinRadiusMeters: CLLocationDistance = 100
+}
+
+/// A latitude/longitude pair (`CLLocationCoordinate2D` isn't `Equatable`).
+struct GeoPoint: Equatable {
+    let latitude: Double
+    let longitude: Double
+
+    init(latitude: Double, longitude: Double) {
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+
+    init(_ coordinate: CLLocationCoordinate2D) {
+        self.init(latitude: coordinate.latitude, longitude: coordinate.longitude)
+    }
+
+    var clLocation: CLLocation { CLLocation(latitude: latitude, longitude: longitude) }
+
+    /// Distance in meters to `coordinate`.
+    func distance(to coordinate: CLLocationCoordinate2D) -> CLLocationDistance {
+        clLocation.distance(from: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude))
+    }
+
+    /// Finite and roughly within Czechia (the app only covers Prague).
+    var isPlausible: Bool {
+        (48.0...51.5).contains(latitude) && (12.0...19.0).contains(longitude)
+    }
 }
 
 // MARK: - Validation
@@ -75,7 +111,8 @@ extension ContainerReport {
         guard Self.isValidFillLevel(fillLevel),
               reportedAt <= now.addingTimeInterval(Self.maxFutureSkew),
               !containerIdentifier.isEmpty,
-              containerIdentifier.count <= Self.maxContainerIdentifierLength
+              containerIdentifier.count <= Self.maxContainerIdentifierLength,
+              location?.isPlausible ?? true
         else { return false }
 
         if isGeneric {
@@ -101,6 +138,7 @@ extension ContainerReport {
         static let fillLevel = "fillLevel"
         static let reportedAt = "reportedAt"
         static let isGeneric = "isGeneric"
+        static let location = "location"
     }
 
     /// CloudKit record type name. Must match the schema deployed to the CloudKit
@@ -126,6 +164,7 @@ extension ContainerReport {
         // `reportedAt`, which a crafted record could set arbitrarily.
         self.reportedAt = record.creationDate ?? reportedAt
         self.isGeneric = (record[Field.isGeneric] as? Int ?? 0) == 1
+        self.location = (record[Field.location] as? CLLocation).map { GeoPoint($0.coordinate) }
 
         guard isValid() else { return nil }
     }
@@ -139,6 +178,9 @@ extension ContainerReport {
         record[Field.isGeneric] = (isGeneric ? 1 : 0) as CKRecordValue
         if let cisloPopisne {
             record[Field.cisloPopisne] = cisloPopisne as CKRecordValue
+        }
+        if let location {
+            record[Field.location] = location.clLocation
         }
         return record
     }
@@ -191,7 +233,8 @@ enum ContainerReportError: LocalizedError {
 protocol ContainerReportServicing: AnyObject {
     func submit(_ report: ContainerReport) async throws
     func fetchReports(for containerIdentifiers: [String]) async throws -> [ContainerReport]
-    func fetchGenericReports() async throws -> [ContainerReport]
+    /// Generic-bin reports within `radius` meters of `coordinates`.
+    func fetchGenericReports(near coordinates: CLLocationCoordinate2D, radius: CLLocationDistance) async throws -> [ContainerReport]
 }
 
 /// Reads/writes crowd-sourced `ContainerReport`s using CloudKit's **public** database,
@@ -250,9 +293,14 @@ final class ContainerReportService: ContainerReportServicing {
         return try await fetchReports(matching: predicate)
     }
 
-    /// Fetches all reports for generic (non-API) bins (most recent first).
-    func fetchGenericReports() async throws -> [ContainerReport] {
-        let predicate = NSPredicate(format: "%K == 1", Field.isGeneric)
+    /// Fetches reports for generic (non-API) bins within `radius` meters of
+    /// `coordinates` (most recent first). Reports without a location never match.
+    func fetchGenericReports(near coordinates: CLLocationCoordinate2D, radius: CLLocationDistance) async throws -> [ContainerReport] {
+        let center = CLLocation(latitude: coordinates.latitude, longitude: coordinates.longitude)
+        let predicate = NSPredicate(
+            format: "%K == 1 AND distanceToLocation:fromLocation:(%K, %@) < %f",
+            Field.isGeneric, Field.location, center, radius
+        )
         return try await fetchReports(matching: predicate)
     }
 
@@ -281,5 +329,6 @@ final class ContainerReportService: ContainerReportServicing {
         static let containerIdentifier = "containerIdentifier"
         static let isGeneric = "isGeneric"
         static let reportedAt = "reportedAt"
+        static let location = "location"
     }
 }

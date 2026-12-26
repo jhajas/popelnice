@@ -8,6 +8,10 @@ struct ContentView: View {
     var body: some View {
         NavigationView {
             VStack {
+                if viewModel.hasConfiguredLocation() && viewModel.selectedBin == nil {
+                    LocationSwitcher(onAdd: { showingSettings = true })
+                }
+                
                 // Show settings screen for first time users
                 if !viewModel.hasConfiguredLocation() {
                     VStack(spacing: 20) {
@@ -73,7 +77,11 @@ struct ContentView: View {
                                 .padding(.horizontal)
                             
                             if viewModel.trashBins.isEmpty {
-                                Text("No trash bins found")
+                                Text(viewModel.collectionSchedules.isEmpty
+                                     ? "No trash bins found"
+                                     : "The containers here have no fill level sensor.")
+                                    .foregroundColor(.secondary)
+                                    .multilineTextAlignment(.center)
                                     .frame(maxWidth: .infinity, alignment: .center)
                                     .padding()
                             } else {
@@ -93,6 +101,7 @@ struct ContentView: View {
                         .padding(.vertical)
                     }
                     .navigationTitle("Trash Bins")
+                    .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarLeading) {
                             Button(action: {
@@ -118,6 +127,50 @@ struct ContentView: View {
         .fullScreenCover(isPresented: $showingSettings) {
             SettingsView()
                 .environmentObject(viewModel)
+        }
+    }
+}
+
+/// One-tap switcher between the watched locations, above the main content. It is
+/// also visible while loading or after an error, so the user can always switch.
+struct LocationSwitcher: View {
+    @EnvironmentObject var viewModel: TrashBinViewModel
+    let onAdd: () -> Void
+    
+    var body: some View {
+        let selectedId = viewModel.watched.selected?.id
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(viewModel.watched.all) { location in
+                        let isSelected = location.id == selectedId
+                        Button {
+                            viewModel.selectLocation(id: location.id)
+                        } label: {
+                            Text(location.displayName)
+                                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .foregroundColor(isSelected ? .white : .primary)
+                                .background(isSelected ? Color.blue : Color(.secondarySystemBackground), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .id(location.id)
+                    }
+                    Button(action: onAdd) {
+                        Image(systemName: "plus")
+                            .padding(8)
+                            .background(Color(.secondarySystemBackground), in: Circle())
+                    }
+                    .accessibilityLabel(Text("Add Location"))
+                }
+                .padding(.horizontal)
+            }
+            .onAppear { proxy.scrollTo(selectedId, anchor: .center) }
+            .onChange(of: selectedId) { _, id in
+                withAnimation { proxy.scrollTo(id, anchor: .center) }
+            }
         }
     }
 }
