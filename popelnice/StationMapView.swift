@@ -11,8 +11,8 @@ struct MapFocus: Equatable {
     static func == (lhs: MapFocus, rhs: MapFocus) -> Bool { lhs.id == rhs.id }
 }
 
-/// Map of all waste stations. Wraps `MKMapView` because SwiftUI's `Map` has no
-/// clustering, which thousands of markers need.
+/// Map of all waste stations. Wraps `MKMapView` to add and remove markers as the
+/// map moves, because showing thousands of them at once freezes the app.
 struct StationMapView: UIViewRepresentable {
     let stations: [StationSummary]
     let watched: [WatchedLocation]
@@ -29,15 +29,15 @@ struct StationMapView: UIViewRepresentable {
         map.showsCompass = true
         map.pointOfInterestFilter = .excludingAll
         map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: Coordinator.markerId)
-        map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: MKMapViewDefaultClusterAnnotationViewReuseIdentifier)
         return map
     }
 
     func updateUIView(_ map: MKMapView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
-        coordinator.syncAnnotations(on: map)
+        coordinator.reloadStationsIfNeeded()
         coordinator.applyFocus(on: map)
+        coordinator.syncAnnotations(on: map)
     }
 
     final class Coordinator: NSObject, MKMapViewDelegate {
@@ -48,39 +48,75 @@ struct StationMapView: UIViewRepresentable {
 
         var parent: StationMapView
         private var annotations: [String: StationAnnotation] = [:]
-        private var watchedIds: Set<String> = []
+        private var watchedAnnotations: [StationAnnotation] = []
+        private var watchedIds: Set<String>?
         private var stationCount = 0
         private var appliedFocus: MapFocus?
+
+        /// Stations that aren't watched, in the order the clusterer knows them.
+        private var stations: [StationSummary] = []
+        private var points: [MKMapPoint] = []
+        private var clusterer = StationClusterer(points: [])
+        /// What the current markers were made for; `nil` when they are out of date.
+        private var shown: (radius: Double, area: MKMapRect)?
 
         init(parent: StationMapView) {
             self.parent = parent
         }
 
-        /// Adds, removes or re-creates only the markers that changed.
-        func syncAnnotations(on map: MKMapView) {
+        /// Prepares the markers again when the catalog or the watched places change.
+        func reloadStationsIfNeeded() {
             let newWatchedIds = Set(parent.watched.map(\.id))
             guard stationCount != parent.stations.count || watchedIds != newWatchedIds else { return }
 
-            var wanted: [String: StationAnnotation] = [:]
+            var watchedStations: [String: StationSummary] = [:]
+            stations = []
             for station in parent.stations {
-                let location = station.watchedLocation
-                wanted[location.id] = StationAnnotation(location: location, station: station, isWatched: newWatchedIds.contains(location.id))
+                let id = station.watchedLocation.id
+                if newWatchedIds.contains(id) {
+                    watchedStations[id] = station
+                } else {
+                    stations.append(station)
+                }
             }
-            // Watched places missing from the catalog (still loading, or a map
-            // point saved by an older version).
-            for location in parent.watched where wanted[location.id] == nil {
-                wanted[location.id] = StationAnnotation(location: location, station: nil, isWatched: true)
+            // The station is missing while the catalog is loading, and for a map
+            // point saved by an older version.
+            watchedAnnotations = parent.watched.map {
+                StationAnnotation(location: $0, stations: watchedStations[$0.id].map { [$0] } ?? [], isWatched: true)
             }
+            points = stations.map { MKMapPoint($0.coordinate) }
+            clusterer = StationClusterer(points: points)
+
+            stationCount = parent.stations.count
+            watchedIds = newWatchedIds
+            shown = nil
+        }
+
+        /// Shows the markers in and just around the visible area. Does nothing
+        /// until the map moves out of that area or zooms enough to regroup them.
+        func syncAnnotations(on map: MKMapView) {
+            let visible = map.visibleMapRect
+            guard map.bounds.width > 0, visible.width > 0 else { return }
+            let radius = StationClusterer.radius(mapPointsPerScreenPoint: visible.width / map.bounds.width)
+            if let shown, shown.radius == radius, shown.area.contains(visible) { return }
+
+            let area = visible.insetBy(dx: -visible.width / 4, dy: -visible.height / 4)
+            var wanted: [String: StationAnnotation] = [:]
+            for group in clusterer.clusters(radius: radius) where area.contains(points[group[0]]) {
+                let annotation = StationAnnotation(
+                    location: stations[group[0]].watchedLocation, stations: group.map { stations[$0] }, isWatched: false
+                )
+                wanted[annotation.location.id] = annotation
+            }
+            for annotation in watchedAnnotations { wanted[annotation.location.id] = annotation }
 
             let outdated = annotations.filter { id, old in !old.looksSame(as: wanted[id]) }
             outdated.keys.forEach { annotations[$0] = nil }
             let added = wanted.filter { annotations[$0.key] == nil }
             annotations.merge(added) { _, new in new }
+            shown = (radius, area)
             map.removeAnnotations(Array(outdated.values))
             map.addAnnotations(Array(added.values))
-
-            stationCount = parent.stations.count
-            watchedIds = newWatchedIds
         }
 
         func applyFocus(on map: MKMapView) {
@@ -93,41 +129,37 @@ struct StationMapView: UIViewRepresentable {
 
         // MARK: MKMapViewDelegate
 
+        func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) {
+            syncAnnotations(on: mapView)
+        }
+
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-            if let cluster = annotation as? MKClusterAnnotation {
-                let view = mapView.dequeueReusableAnnotationView(
-                    withIdentifier: MKMapViewDefaultClusterAnnotationViewReuseIdentifier, for: cluster
-                )
-                (view as? MKMarkerAnnotationView)?.markerTintColor = .systemTeal
-                view.canShowCallout = false
-                return view
-            }
             guard let annotation = annotation as? StationAnnotation else { return nil }
             let view = mapView.dequeueReusableAnnotationView(withIdentifier: Self.markerId, for: annotation)
             guard let marker = view as? MKMarkerAnnotationView else { return view }
             marker.canShowCallout = false
             marker.markerTintColor = annotation.tint
-            marker.glyphImage = UIImage(systemName: annotation.symbolName)
-            // Watched stations always stay visible instead of joining a cluster.
-            marker.clusteringIdentifier = annotation.isWatched ? nil : "stations"
-            marker.displayPriority = annotation.isWatched ? .required : .defaultHigh
+            marker.glyphText = annotation.isCluster ? "\(annotation.stations.count)" : nil
+            marker.glyphImage = annotation.isCluster ? nil : UIImage(systemName: annotation.symbolName)
+            // Overlaps are already grouped, so the map must not hide any marker.
+            marker.displayPriority = .required
+            marker.zPriority = annotation.isWatched ? .max : .defaultUnselected
             return marker
         }
 
         func mapView(_ mapView: MKMapView, didSelect annotation: MKAnnotation) {
             defer { mapView.deselectAnnotation(annotation, animated: false) }
-            if let single = annotation as? StationAnnotation {
-                if let station = single.station { parent.onSelect([station]) }
-                return
-            }
-            guard let cluster = annotation as? MKClusterAnnotation else { return }
-            let members = cluster.memberAnnotations.compactMap { $0 as? StationAnnotation }
-            let center = CLLocation(latitude: cluster.coordinate.latitude, longitude: cluster.coordinate.longitude)
-            let isSameSpot = members.allSatisfy { $0.location.coordinate.distance(to: center) <= Self.sameSpotMeters }
+            guard let annotation = annotation as? StationAnnotation, !annotation.stations.isEmpty else { return }
+            let center = CLLocation(latitude: annotation.coordinate.latitude, longitude: annotation.coordinate.longitude)
+            let isSameSpot = annotation.stations.allSatisfy { $0.coordinate.distance(to: center) <= Self.sameSpotMeters }
             if isSameSpot {
-                parent.onSelect(members.compactMap(\.station))
+                parent.onSelect(annotation.stations)
             } else {
-                mapView.showAnnotations(members, animated: true)
+                let area = annotation.stations.reduce(MKMapRect.null) {
+                    $0.union(MKMapRect(origin: MKMapPoint($1.coordinate), size: MKMapSize(width: 0, height: 0)))
+                }
+                let padding = UIEdgeInsets(top: 60, left: 40, bottom: 40, right: 40)
+                mapView.setVisibleMapRect(area, edgePadding: padding, animated: true)
             }
         }
     }
@@ -139,31 +171,37 @@ private extension CLLocationCoordinate2D {
     }
 }
 
+/// A marker for one place, or for several stations too close together to tell apart.
 private final class StationAnnotation: NSObject, MKAnnotation {
     let location: WatchedLocation
-    let station: StationSummary?
+    /// The stations it stands for; empty for a watched place missing from the catalog.
+    let stations: [StationSummary]
     let isWatched: Bool
     var coordinate: CLLocationCoordinate2D { location.coordinate }
-    var title: String? { location.displayName }
+    var isCluster: Bool { stations.count > 1 }
+    var title: String? {
+        isCluster ? "\(location.displayName) +\(stations.count - 1)" : location.displayName
+    }
 
-    init(location: WatchedLocation, station: StationSummary?, isWatched: Bool) {
+    init(location: WatchedLocation, stations: [StationSummary], isWatched: Bool) {
         self.location = location
-        self.station = station
+        self.stations = stations
         self.isWatched = isWatched
     }
 
     func looksSame(as other: StationAnnotation?) -> Bool {
         guard let other else { return false }
-        return isWatched == other.isWatched && (station == nil) == (other.station == nil)
+        return isWatched == other.isWatched && stations == other.stations
     }
 
     var tint: UIColor {
         if isWatched { return .systemBlue }
-        return station?.hasSensor == true ? .systemGreen : .systemGray
+        if isCluster { return .systemTeal }
+        return stations.first?.hasSensor == true ? .systemGreen : .systemGray
     }
 
     var symbolName: String {
         if isWatched { return "star.fill" }
-        return station?.isResidentsOnly == true ? "house.fill" : "trash.fill"
+        return stations.first?.isResidentsOnly == true ? "house.fill" : "trash.fill"
     }
 }

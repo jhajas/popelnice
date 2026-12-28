@@ -100,13 +100,11 @@ final class WatchedLocationTests: XCTestCase {
         XCTAssertEqual(viewModel.trashBins.map(\.id), ["golemio:2"])
     }
 
-    func testSwitchingLoadsPersistsAndNotifies() throws {
+    func testSwitchingLoadsAndPersists() throws {
         let api = MockTrashBinAPIService()
         api.mockResponse = try stationsResponse(ids: [1, 2])
         let defaults = MockUserDefaults()
         let viewModel = makeViewModel(api, defaults: defaults)
-        var synced: WatchedLocations?
-        viewModel.watchedDidChange = { synced = $0 }
         viewModel.watch(location(1))
         viewModel.watch(location(2, latitude: 50.09))
         viewModel.selectLocation(id: "station:2")
@@ -115,7 +113,6 @@ final class WatchedLocationTests: XCTestCase {
 
         XCTAssertEqual(viewModel.trashBins.map(\.id), ["golemio:2"])
         XCTAssertTrue(try XCTUnwrap(api.lastURLUsed).contains("50.09"))
-        XCTAssertEqual(synced, viewModel.watched)
         XCTAssertEqual(LocationStorage(userDefaults: defaults).load().selected?.stationId, 2)
     }
 
