@@ -25,8 +25,6 @@ class TrashBinViewModel: ObservableObject {
     @Published private(set) var stations: [StationSummary] = []
     @Published private(set) var isLoadingStations = false
     @Published private(set) var stationsError: String?
-    /// Called after the watched locations or the selection change (syncs the watch).
-    var watchedDidChange: ((WatchedLocations) -> Void)?
     
     // MARK: - Private Properties
     /// Identifies the newest `fetchData()`; responses to older ones are ignored,
@@ -313,7 +311,6 @@ class TrashBinViewModel: ObservableObject {
         guard let nearest = stations.first else { return location }
         watched.replace(id: location.id, with: stations)
         locationStorage.save(watched)
-        watchedDidChange?(watched)
         refreshGenericBins() // the centre moved, so a pending response is ignored
         return nearest
     }
@@ -326,7 +323,6 @@ class TrashBinViewModel: ObservableObject {
         let isLocationChanged = updated.selected?.id != watched.selected?.id
         watched = updated
         locationStorage.save(updated)
-        watchedDidChange?(updated)
 
         guard isLocationChanged else { return }
         // Data of the previous location must not linger while the new one loads.
